@@ -136,6 +136,154 @@ extern "C" {
     fn TISGetInputSourceProperty(input_source: *mut c_void, property_key: *const c_void) -> *const c_void;
 }
 
+#[repr(C)]
+struct AudioObjectPropertyAddress {
+    m_selector: u32,
+    m_scope: u32,
+    m_element: u32,
+}
+
+#[link(name = "CoreAudio", kind = "framework")]
+extern "C" {
+    fn AudioObjectGetPropertyDataSize(
+        in_object_id: u32,
+        in_address: *const AudioObjectPropertyAddress,
+        in_qualifier_data_size: u32,
+        in_qualifier_data: *const c_void,
+        out_data_size: *mut u32,
+    ) -> i32;
+    fn AudioObjectGetPropertyData(
+        in_object_id: u32,
+        in_address: *const AudioObjectPropertyAddress,
+        in_qualifier_data_size: u32,
+        in_qualifier_data: *const c_void,
+        io_data_size: *mut u32,
+        out_data: *mut c_void,
+    ) -> i32;
+    fn AudioObjectSetPropertyData(
+        in_object_id: u32,
+        in_address: *const AudioObjectPropertyAddress,
+        in_qualifier_data_size: u32,
+        in_qualifier_data: *const c_void,
+        in_data_size: u32,
+        in_data: *const c_void,
+    ) -> i32;
+}
+
+const K_AUDIO_OBJECT_SYSTEM_OBJECT: u32 = 1;
+const K_AUDIO_HARDWARE_PROP_DEVICES: u32 = 0x6465_7623; // 'dev#'
+const K_AUDIO_HARDWARE_PROP_DEFAULT_INPUT: u32 = 0x6449_6E20; // 'dIn '
+const K_AUDIO_OBJECT_PROP_NAME: u32 = 0x6C6E_616D; // 'lnam'
+const K_AUDIO_DEVICE_PROP_STREAMS: u32 = 0x7374_6D23; // 'stm#'
+const K_AUDIO_SCOPE_GLOBAL: u32 = 0x676C_6F62; // 'glob'
+const K_AUDIO_SCOPE_INPUT: u32 = 0x696E_7074; // 'inpt'
+
+fn enumerate_macos_audio_inputs() -> Vec<(u32, String)> {
+    let mut results = Vec::new();
+    unsafe {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_AUDIO_HARDWARE_PROP_DEVICES,
+            m_scope: K_AUDIO_SCOPE_GLOBAL,
+            m_element: 0,
+        };
+        let mut size: u32 = 0;
+        if AudioObjectGetPropertyDataSize(
+            K_AUDIO_OBJECT_SYSTEM_OBJECT,
+            &addr,
+            0,
+            std::ptr::null(),
+            &mut size,
+        ) != 0
+            || size == 0
+        {
+            return results;
+        }
+        let count = (size as usize) / std::mem::size_of::<u32>();
+        let mut device_ids = vec![0u32; count];
+        if AudioObjectGetPropertyData(
+            K_AUDIO_OBJECT_SYSTEM_OBJECT,
+            &addr,
+            0,
+            std::ptr::null(),
+            &mut size,
+            device_ids.as_mut_ptr() as *mut c_void,
+        ) != 0
+        {
+            return results;
+        }
+
+        for id in device_ids {
+            let stream_addr = AudioObjectPropertyAddress {
+                m_selector: K_AUDIO_DEVICE_PROP_STREAMS,
+                m_scope: K_AUDIO_SCOPE_INPUT,
+                m_element: 0,
+            };
+            let mut stream_size: u32 = 0;
+            if AudioObjectGetPropertyDataSize(id, &stream_addr, 0, std::ptr::null(), &mut stream_size)
+                != 0
+                || stream_size == 0
+            {
+                continue;
+            }
+
+            let name_addr = AudioObjectPropertyAddress {
+                m_selector: K_AUDIO_OBJECT_PROP_NAME,
+                m_scope: K_AUDIO_SCOPE_GLOBAL,
+                m_element: 0,
+            };
+            let mut cf_name: *const c_void = std::ptr::null();
+            let mut name_size = std::mem::size_of::<*const c_void>() as u32;
+            if AudioObjectGetPropertyData(
+                id,
+                &name_addr,
+                0,
+                std::ptr::null(),
+                &mut name_size,
+                (&mut cf_name as *mut *const c_void) as *mut c_void,
+            ) == 0
+                && !cf_name.is_null()
+            {
+                let name = cf_string_to_rust(cf_name);
+                CFRelease(cf_name);
+                if !name.is_empty() {
+                    results.push((id, name));
+                }
+            }
+        }
+    }
+    results
+}
+
+fn set_macos_default_audio_input(target_name: &str) -> Result<()> {
+    let trimmed = target_name.trim();
+    if trimmed.is_empty() || trimmed == "system" {
+        return Ok(());
+    }
+    let devices = enumerate_macos_audio_inputs();
+    let Some((mut device_id, _)) = devices.into_iter().find(|(_, n)| n == trimmed) else {
+        bail!("audio input device not found: {}", trimmed);
+    };
+    unsafe {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_AUDIO_HARDWARE_PROP_DEFAULT_INPUT,
+            m_scope: K_AUDIO_SCOPE_GLOBAL,
+            m_element: 0,
+        };
+        let status = AudioObjectSetPropertyData(
+            K_AUDIO_OBJECT_SYSTEM_OBJECT,
+            &addr,
+            0,
+            std::ptr::null(),
+            std::mem::size_of::<u32>() as u32,
+            (&mut device_id as *mut u32) as *const c_void,
+        );
+        if status != 0 {
+            bail!("CoreAudio set default input failed (status={})", status);
+        }
+    }
+    Ok(())
+}
+
 const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 
 fn cf_string_to_rust(cf_str: *const c_void) -> String {
@@ -558,6 +706,17 @@ impl InputBackend for MacInputBackend {
         }
         Ok(())
     }
+
+    fn list_audio_inputs(&self) -> Vec<String> {
+        enumerate_macos_audio_inputs()
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect()
+    }
+
+    fn set_audio_input(&self, device_name: &str) -> Result<()> {
+        set_macos_default_audio_input(device_name)
+    }
 }
 
 fn mac_virtual_keycode(key: &str) -> Option<u16> {
@@ -614,6 +773,7 @@ fn mac_virtual_keycode(key: &str) -> Option<u16> {
         "`" | "grave" => 0x32,
         "backspace" | "delete" => 0x33,
         "esc" | "escape" => 0x35,
+        "capslock" | "caps_lock" | "caps" => 0x39,
         "f1" => 0x7a,
         "f2" => 0x78,
         "f3" => 0x63,

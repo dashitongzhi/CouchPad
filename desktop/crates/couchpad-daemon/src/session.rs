@@ -99,8 +99,10 @@ async fn run_session(
     )
     .await?;
 
-    // Send initial config snapshot
-    let initial_sync = config_rx.borrow_and_update().to_sync_payload();
+    // Send initial config snapshot (with current Mac audio input devices)
+    let initial_sync = config_rx
+        .borrow_and_update()
+        .to_sync_payload(input.list_audio_inputs());
     write_frame(&mut conn.stream, &Frame::ConfigSync(initial_sync)).await?;
 
     // Main event loop
@@ -227,9 +229,23 @@ async fn run_session(
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
                             }
+                            "__key_capslock" => {
+                                let keys = vec!["capslock".into()];
+                                match input.send_hotkey(&keys) {
+                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
+                                    Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
+                                }
+                            }
                             "__key_up" | "__key_down" | "__key_left" | "__key_right" => {
                                 let k = req.id.trim_start_matches("__key_").to_string();
                                 match input.send_hotkey(&[k]) {
+                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
+                                    Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
+                                }
+                            }
+                            id if id.starts_with("__set_audio_input:") => {
+                                let dev = id.trim_start_matches("__set_audio_input:");
+                                match input.set_audio_input(dev) {
                                     Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
@@ -271,7 +287,7 @@ async fn run_session(
             }
             changed = config_rx.changed() => {
                 if changed.is_ok() {
-                    let sync = config_rx.borrow().to_sync_payload();
+                    let sync = config_rx.borrow().to_sync_payload(input.list_audio_inputs());
                     write_frame(&mut conn.stream, &Frame::ConfigSync(sync)).await?;
                 }
             }

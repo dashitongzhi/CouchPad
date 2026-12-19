@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../protocol/models.dart';
@@ -7,7 +10,14 @@ import '../transport/couchpad_client.dart';
 import '../utils/bento_grid.dart';
 import 'theme.dart';
 
+enum VoiceInputSource { macMic, phoneMic }
+
 class CouchPadController extends ChangeNotifier {
+  static const MethodChannel _speechMethod =
+      MethodChannel('com.kral.couchpad/speech');
+  static const EventChannel _speechEvents =
+      EventChannel('com.kral.couchpad/speech_events');
+
   static const _kHost = 'cp_host';
   static const _kLanPort = 'cp_lan_port';
   static const _kUsbPort = 'cp_usb_port';
@@ -19,6 +29,8 @@ class CouchPadController extends ChangeNotifier {
   static const _kNaturalScroll = 'cp_natural_scroll';
   static const _kDeckSplitRatio = 'cp_deck_split_ratio';
   static const _kFinish = 'cp_finish_v1';
+  static const _kVoiceSource = 'cp_voice_source_v1';
+  static const _kMacAudioInput = 'cp_mac_audio_input_v1';
   static const _kDeckTiles = 'cp_deck_tiles_v1';
   static const _kSavedDevices = 'cp_saved_devices_v1';
 
@@ -36,6 +48,12 @@ class CouchPadController extends ChangeNotifier {
   bool naturalScroll = true;
   double deckSplitRatio = 0.54; // 0.30..0.72 draggable split between keyboard & trackpad
   CouchFinish finish = CouchFinish.spaceBlack;
+  VoiceInputSource voiceSource = VoiceInputSource.macMic;
+  String selectedMacAudioInput = 'system'; // 'system' or exact CoreAudio device name
+  List<String> macAudioInputs = const [];
+  bool isPhoneVoiceRecording = false;
+  String phoneVoicePreview = '';
+  StreamSubscription<dynamic>? _speechSub;
 
   ConnectionStatus status = ConnectionStatus.disconnected;
   String activeChannel = '';
@@ -63,6 +81,7 @@ class CouchPadController extends ChangeNotifier {
       },
       onConfigSync: (cfg) {
         groups = cfg.groups;
+        macAudioInputs = cfg.audioInputs;
         deckTiles = BentoGridEngine.reconcile(
           deckTiles,
           allActions.map((a) => a.id).toList(growable: false),
@@ -160,6 +179,25 @@ class CouchPadController extends ChangeNotifier {
         ? CouchFinish.silver
         : CouchFinish.spaceBlack;
     CouchColors.applyFinish(finish);
+    final vs = prefs.getString(_kVoiceSource) ?? 'macMic';
+    voiceSource =
+        vs == 'phoneMic' ? VoiceInputSource.phoneMic : VoiceInputSource.macMic;
+    selectedMacAudioInput = prefs.getString(_kMacAudioInput) ?? 'system';
+
+    if (Platform.isIOS) {
+      _speechSub = _speechEvents.receiveBroadcastStream().listen((dynamic ev) {
+        if (ev is! Map) return;
+        final type = ev['type'] as String? ?? '';
+        if (type == 'partial') {
+          phoneVoicePreview = ev['text'] as String? ?? '';
+          notifyListeners();
+        } else if (type == 'stopped') {
+          isPhoneVoiceRecording = false;
+          phoneVoicePreview = '';
+          notifyListeners();
+        }
+      }, onError: (_) {});
+    }
 
     final rawTiles = prefs.getString(_kDeckTiles);
     if (rawTiles != null && rawTiles.isNotEmpty) {
@@ -365,7 +403,70 @@ class CouchPadController extends ChangeNotifier {
   void sendMouseScroll(int dx, int dy) => _client.sendMouseScroll(dx, dy);
   void sendMouseButton(int button, int action) =>
       _client.sendMouseButton(button, action);
-  void triggerAction(String id) => _client.triggerAction(id);
+  Future<void> setVoiceSettings({
+    VoiceInputSource? source,
+    String? macAudioInput,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (source != null) {
+      voiceSource = source;
+      await prefs.setString(
+        _kVoiceSource,
+        source == VoiceInputSource.phoneMic ? 'phoneMic' : 'macMic',
+      );
+    }
+    if (macAudioInput != null) {
+      selectedMacAudioInput = macAudioInput;
+      await prefs.setString(_kMacAudioInput, macAudioInput);
+      if (isConnected && macAudioInput != 'system') {
+        _client.triggerAction('__set_audio_input:$macAudioInput');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> _togglePhoneMicVoice() async {
+    if (!Platform.isIOS) {
+      _emitToast('手机麦克风原生转写当前支持 iOS', isError: true);
+      return;
+    }
+    if (isPhoneVoiceRecording) {
+      final text = await _speechMethod.invokeMethod<String>('stop') ?? '';
+      isPhoneVoiceRecording = false;
+      phoneVoicePreview = '';
+      notifyListeners();
+      final trimmed = text.trim();
+      if (trimmed.isNotEmpty) {
+        _client.sendText(trimmed);
+        _emitToast('已发送：$trimmed');
+      }
+    } else {
+      final ok = await _speechMethod.invokeMethod<bool>('start', 'zh-CN') ?? false;
+      if (ok) {
+        isPhoneVoiceRecording = true;
+        phoneVoicePreview = '正在聆听…再点一次发送';
+        notifyListeners();
+      } else {
+        _emitToast('请在 iOS 设置中授予麦克风与语音识别权限', isError: true);
+      }
+    }
+  }
+
+  void triggerAction(String id) {
+    if (id == 'voice_input') {
+      if (voiceSource == VoiceInputSource.phoneMic) {
+        _togglePhoneMicVoice();
+        return;
+      }
+      // Mac mic mode: ensure selected CoreAudio input device is active, then trigger IME-aware voice key
+      if (selectedMacAudioInput.isNotEmpty && selectedMacAudioInput != 'system') {
+        _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
+      }
+      _client.triggerAction(id);
+      return;
+    }
+    _client.triggerAction(id);
+  }
   void sendText(String text) => _client.sendText(text);
 
   void _emitToast(String msg, {bool isError = false}) {
@@ -377,6 +478,7 @@ class CouchPadController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _speechSub?.cancel();
     _client.dispose();
     super.dispose();
   }

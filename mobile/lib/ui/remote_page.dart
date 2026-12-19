@@ -77,19 +77,88 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final isSilver = CouchColors.current.brightness == Brightness.light;
     return Scaffold(
       backgroundColor: CouchColors.bgCanvas,
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [CouchColors.chassisTop, CouchColors.chassisBottom],
+      body: Stack(
+        children: [
+          // Real MacBook Pro anodized aluminum: zero fake grain, 4-layer optical luminance layering
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.48, 1.0],
+                  colors: isSilver
+                      ? const [
+                          Color(0xFFDDE0E2),
+                          Color(0xFFD5D7DA),
+                          Color(0xFFCBCED1),
+                        ]
+                      : const [
+                          Color(0xFF242628),
+                          Color(0xFF202224),
+                          Color(0xFF1C1E20),
+                        ],
+                ),
+              ),
+            ),
           ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: ListenableBuilder(
+          // Broad diffuse overhead metallic sheen
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.56, -0.88),
+                  radius: 1.35,
+                  stops: const [0.0, 0.45, 1.0],
+                  colors: [
+                    Colors.white.withValues(alpha: isSilver ? 0.30 : 0.05),
+                    Colors.white.withValues(alpha: isSilver ? 0.10 : 0.018),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Subtle anodized seal clearcoat band
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.24, 0.46, 1.0],
+                  colors: [
+                    Colors.transparent,
+                    Colors.white.withValues(alpha: isSilver ? 0.10 : 0.028),
+                    Colors.transparent,
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Gentle lower-deck natural luminance rolloff
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.55, 1.0],
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: isSilver ? 0.06 : 0.10),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: ListenableBuilder(
             listenable: widget.controller,
             builder: (context, _) {
               return Column(
@@ -99,6 +168,60 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     onOpenSettings: _openSettings,
                     onOpenEditor: _toggleEditMode,
                   ),
+                  if (widget.controller.isPhoneVoiceRecording)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
+                      child: GestureDetector(
+                        onTap: () => widget.controller.triggerAction('voice_input'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: CouchColors.orange.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: CouchColors.orange.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: CouchColors.orange,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  widget.controller.phoneVoicePreview.isEmpty
+                                      ? '正在用 iPhone 麦克风聆听…'
+                                      : widget.controller.phoneVoicePreview,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: CouchColors.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '点击发送',
+                                style: TextStyle(
+                                  color: CouchColors.orange,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 4),
                   Expanded(
                     child: LayoutBuilder(
@@ -192,6 +315,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             },
           ),
         ),
+        ],
       ),
     );
   }

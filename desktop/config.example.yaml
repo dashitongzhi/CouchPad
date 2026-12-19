@@ -15,8 +15,9 @@ touchpad:
   natural_scroll: true
 
 groups:
-  - id: ai
-    name: AI 与语音
+  # 内置快捷键池（供「主控台」4x3 自由编排与「+ 添加」，不单独占顶栏标签）
+  - id: builtins
+    name: 内置快捷键
     items:
       - id: voice_input
         label: 语音输入
@@ -34,49 +35,6 @@ groups:
           type: shell
           macos: "/Users/kral/.local/bin/kettu-voice"
 
-      - id: kettu_prev
-        label: 上一会话
-        icon: arrow-left
-        accent: slate
-        action:
-          type: hotkey
-          keys: ["mod", "shift", "["]
-
-      - id: kettu_next
-        label: 下一会话
-        icon: arrow-right
-        accent: slate
-        action:
-          type: hotkey
-          keys: ["mod", "shift", "]"]
-
-      - id: kettu_new
-        label: 新建会话
-        icon: zap
-        accent: cyan
-        action:
-          type: hotkey
-          keys: ["mod", "n"]
-
-      - id: kettu_focus
-        label: 聚焦输入框
-        icon: code
-        accent: cyan
-        action:
-          type: hotkey
-          keys: ["mod", "l"]
-
-      - id: kettu_term
-        label: 开关终端
-        icon: terminal
-        accent: violet
-        action:
-          type: hotkey
-          keys: ["ctrl", "`"]
-
-  - id: dev
-    name: 开发常用
-    items:
       - id: switch_app
         label: 切应用
         icon: layers
@@ -101,6 +59,14 @@ groups:
           type: hotkey
           keys: ["mod", "v"]
 
+      - id: screenshot
+        label: 区域截屏
+        icon: folder
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["mod", "shift", "4"]
+
       - id: undo
         label: 撤销
         icon: refresh
@@ -117,31 +83,6 @@ groups:
           type: hotkey
           keys: ["mod", "w"]
 
-      - id: screenshot
-        label: 区域截屏
-        icon: folder
-        accent: emerald
-        action:
-          type: hotkey
-          keys: ["mod", "shift", "4"]
-
-      - id: spotlight
-        label: 聚焦搜索
-        icon: search
-        accent: cyan
-        action:
-          type: hotkey
-          keys: ["mod", "space"]
-
-      - id: open_terminal
-        label: 打开终端
-        icon: terminal
-        accent: violet
-        action:
-          type: shell
-          macos: "open -a Terminal ~/project"
-          windows: "wt -d %USERPROFILE%\\project"
-
   - id: web
     name: 常用网页
     items:
@@ -152,22 +93,6 @@ groups:
         action:
           type: open_url
           url: "https://github.com"
-
-      - id: open_localhost
-        label: Local 3000
-        icon: globe
-        accent: emerald
-        action:
-          type: open_url
-          url: "http://localhost:3000"
-
-      - id: open_docs
-        label: Flutter 文档
-        icon: book-open
-        accent: sky
-        action:
-          type: open_url
-          url: "https://docs.flutter.dev"
 
   - id: media
     name: 系统媒体

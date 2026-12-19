@@ -156,6 +156,8 @@ pub struct ConfigSyncPayload {
     pub default_sensitivity: f32,
     pub natural_scroll: bool,
     pub groups: Vec<ConfigGroupDto>,
+    #[serde(default)]
+    pub audio_inputs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -376,6 +378,7 @@ mod tests {
             version: 2,
             default_sensitivity: 1.5,
             natural_scroll: true,
+            audio_inputs: vec!["MacBook Pro 麦克风".into()],
             groups: vec![ConfigGroupDto {
                 id: "web".into(),
                 name: "常用网页".into(),

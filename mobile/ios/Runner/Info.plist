@@ -61,6 +61,10 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>CouchPad 需要相机权限，用于扫描电脑端终端显示的配对二维码。</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>CouchPad 需要麦克风权限，用于使用手机麦克风实时语音输入并发送到 Mac。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>CouchPad 需要语音识别权限，用于将手机语音转写为文字并直接输入到 Mac。</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

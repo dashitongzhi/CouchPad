@@ -166,6 +166,30 @@ class _ConnectSheetState extends State<ConnectSheet> {
               ],
             ),
             const SizedBox(height: 14),
+            // Dual-mode voice input source (Mac mic with CoreAudio device picker vs iPhone mic)
+            _sectionTitle('语音输入来源（自动兼容当前输入法）'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _voiceSourceChip(VoiceInputSource.macMic, 'Mac 麦克风'),
+                const SizedBox(width: 8),
+                _voiceSourceChip(VoiceInputSource.phoneMic, 'iPhone 麦克风'),
+              ],
+            ),
+            if (widget.controller.voiceSource == VoiceInputSource.macMic &&
+                widget.controller.macAudioInputs.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _audioDeviceChip('system', '跟随 Mac 系统默认'),
+                  ...widget.controller.macAudioInputs
+                      .map((dev) => _audioDeviceChip(dev, dev)),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
             // OS selection (macOS active, Windows reserved)
             _sectionTitle('目标电脑系统'),
             const SizedBox(height: 8),
@@ -408,6 +432,74 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _voiceSourceChip(VoiceInputSource src, String text) {
+    final active = widget.controller.voiceSource == src;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () async {
+          await widget.controller.setVoiceSettings(source: src);
+          if (mounted) setState(() {});
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active
+                ? CouchColors.appleBlue.withValues(alpha: 0.14)
+                : CouchColors.bgCanvas.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? CouchColors.appleBlue.withValues(alpha: 0.75)
+                  : CouchColors.borderSubtle,
+            ),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: active ? CouchColors.appleBlue : CouchColors.textPrimary,
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _audioDeviceChip(String value, String label) {
+    final active = widget.controller.selectedMacAudioInput == value;
+    return GestureDetector(
+      onTap: () async {
+        await widget.controller.setVoiceSettings(macAudioInput: value);
+        if (mounted) setState(() {});
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: active
+              ? CouchColors.orange.withValues(alpha: 0.16)
+              : CouchColors.bgCanvas.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active
+                ? CouchColors.orange.withValues(alpha: 0.75)
+                : CouchColors.borderSubtle,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? CouchColors.orange : CouchColors.textSecondary,
+            fontSize: 11,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),

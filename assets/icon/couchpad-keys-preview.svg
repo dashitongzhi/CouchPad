@@ -1,0 +1,249 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1200" viewBox="0 0 2048 1200">
+  <!-- CouchPad key layout spec: 4x3 Bento keycaps + Mac function row with inverted-T arrows (Space Black | Classic Silver) -->
+
+  <defs>
+    <linearGradient id="bchassis" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E1E24"/><stop offset="1" stop-color="#121215"/></linearGradient>
+    <linearGradient id="schassis" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E3E4E5"/><stop offset="1" stop-color="#CECFD1"/></linearGradient>
+    <radialGradient id="bsheen" cx="0.26" cy="0.04" r="0.92"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.075"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="ssheen" cx="0.26" cy="0.04" r="0.92"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <radialGradient id="bvignette" cx="0.5" cy="0.5" r="0.78"><stop offset="0.55" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.30"/></radialGradient>
+    <radialGradient id="svignette" cx="0.5" cy="0.5" r="0.78"><stop offset="0.55" stop-color="#000000" stop-opacity="0"/><stop offset="1" stop-color="#000000" stop-opacity="0.10"/></radialGradient>
+    <linearGradient id="bface" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#35353E"/><stop offset="1" stop-color="#222229"/></linearGradient>
+    <linearGradient id="sface" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#343436"/><stop offset="1" stop-color="#262628"/></linearGradient>
+    <linearGradient id="brim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/></linearGradient>
+    <linearGradient id="srim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/></linearGradient>
+    <linearGradient id="bsocket" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity="0.35"/><stop offset="0.12" stop-color="#000000" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ssocket" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity="0.35"/><stop offset="0.12" stop-color="#000000" stop-opacity="0"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="9.6" stdDeviation="14.4" flood-color="#000000" flood-opacity="0.6"/></filter>
+    <filter id="halo" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="grainLight" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -0.8"/></filter>
+    <filter id="grainDark" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.6 0 0 0 0.8"/></filter>
+  </defs>
+
+<g transform="translate(0,0)">
+<rect width="1024" height="1200" fill="url(#bchassis)"/>
+<rect width="1024" height="1200" fill="url(#bsheen)"/>
+<rect width="1024" height="1200" fill="url(#bvignette)"/>
+<rect width="1024" height="1200" filter="url(#grainLight)" opacity="0.07"/>
+<rect width="1024" height="1200" filter="url(#grainDark)" opacity="0.09"/>
+<text x="512.0" y="26" text-anchor="middle" font-family="SF Pro Text, -apple-system, sans-serif" font-size="17" font-weight="600" fill="#EBEBF0" opacity="0.55">Space Black</text>
+<g transform="translate(29.60,44.00)">
+<rect width="964.8" height="964.32" rx="33.6" fill="#09090B" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2.4"/>
+<rect x="727.2" y="14.4" width="223.2" height="260.64" rx="19.2" fill="#FFFFFF" opacity="0.035"/>
+<rect x="727.2" y="14.4" width="223.2" height="260.64" rx="19.2" fill="url(#bsocket)"/>
+<rect x="728.16" y="15.36" width="221.28" height="258.72" rx="18.24" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.92"/>
+<rect x="727.2" y="564.48" width="223.2" height="260.64" rx="19.2" fill="#FFFFFF" opacity="0.035"/>
+<rect x="727.2" y="564.48" width="223.2" height="260.64" rx="19.2" fill="url(#bsocket)"/>
+<rect x="728.16" y="565.44" width="221.28" height="258.72" rx="18.24" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.92"/>
+<rect x="14.4" y="20.4" width="460.8" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="14.4" width="460.8" height="260.64" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="14.4" y="14.4" width="460.8" height="260.64" rx="21.6" fill="url(#bface)"/>
+<rect x="15.48" y="15.48" width="458.64" height="258.48" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(131.76,113.52) scale(2.4000)" fill="none" stroke="#FF6933" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></g>
+<text x="210.96" y="142.32" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="36.0" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central">语音输入</text>
+<circle cx="458.4" cy="31.2" r="19.2" fill="#FF6933" opacity="0.28" filter="url(#halo)"/>
+<circle cx="458.4" cy="31.2" r="7.2" fill="#FF6933"/>
+<rect x="489.6" y="20.4" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="489.6" y="14.4" width="223.2" height="260.64" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="489.6" y="14.4" width="223.2" height="260.64" rx="21.6" fill="url(#bface)"/>
+<rect x="490.68" y="15.48" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(567.60,82.38) scale(2.8000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l4 3-4 3"/><path d="M12 15h6"/></g>
+<text x="601.2" y="184.48" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">终端</text>
+<rect x="14.4" y="295.44" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="14.4" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#bface)"/>
+<rect x="15.48" y="290.52" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(92.40,357.42) scale(2.8000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g>
+<text x="126.0" y="459.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">复制</text>
+<rect x="252.0" y="295.44" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="252.0" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="252.0" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#bface)"/>
+<rect x="253.08" y="290.52" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(330.00,357.42) scale(2.8000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></g>
+<text x="363.6" y="459.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">粘贴</text>
+<rect x="489.6" y="295.44" width="223.2" height="535.68" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="489.6" y="289.44" width="223.2" height="535.68" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="489.6" y="289.44" width="223.2" height="535.68" rx="21.6" fill="url(#bface)"/>
+<rect x="490.68" y="290.52" width="221.04" height="533.52" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(565.20,491.34) scale(3.0000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></g>
+<text x="601.2" y="600.64" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">图层</text>
+<rect x="727.2" y="295.44" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="727.2" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="727.2" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#bface)"/>
+<rect x="728.28" y="290.52" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(805.20,357.42) scale(2.8000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></g>
+<text x="838.8" y="459.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">搜索</text>
+<rect x="14.4" y="570.48" width="460.8" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="564.48" width="460.8" height="260.64" rx="21.6" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="14.4" y="564.48" width="460.8" height="260.64" rx="21.6" fill="url(#bface)"/>
+<rect x="15.48" y="565.56" width="458.64" height="258.48" rx="20.52" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(134.28,663.60) scale(2.4000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></g>
+<text x="213.48" y="692.4" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="36.0" font-weight="600" fill="#EBEBF0" opacity="0.94" dominant-baseline="central">VS Code</text>
+<rect x="14.4" y="845.52" width="115.6" height="110.4" rx="19.87" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="14.4" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#bface)"/>
+<rect x="15.48" y="840.6" width="113.44" height="108.24" rx="18.79" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<text x="72.2" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="26.4" font-weight="500" fill="#EBEBF0" opacity="0.92" dominant-baseline="central">esc</text>
+<rect x="142.0" y="845.52" width="115.6" height="110.4" rx="19.87" fill="#000000" opacity="0.55"/>
+<rect x="142.0" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="142.0" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#bface)"/>
+<rect x="143.08" y="840.6" width="113.44" height="108.24" rx="18.79" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<text x="199.79" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="26.4" font-weight="500" fill="#EBEBF0" opacity="0.92" dominant-baseline="central">tab</text>
+<g transform="translate(223.99,850.32)" fill="none" stroke="#EBEBF0" stroke-width="2.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"><path d="M0.6 3.5H6.2M4.2 1.5l2.4 2-2.4 2M8.2 1v5"/></g>
+<rect x="276.79" y="845.52" width="115.6" height="110.4" rx="19.87" fill="#000000" opacity="0.55"/>
+<rect x="276.79" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="276.79" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#bface)"/>
+<rect x="277.87" y="840.6" width="113.44" height="108.24" rx="18.79" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<text x="334.59" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="25.2" font-weight="500" fill="#EBEBF0" opacity="0.92" dominant-baseline="central">delete</text>
+<g transform="translate(358.79,850.32)" fill="none" stroke="#EBEBF0" stroke-width="2.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"><path d="M1.6 0.9h6.2a1 1 0 0 1 1 1v3.2a1 1 0 0 1-1 1H1.6L0.2 3.5zM3.4 2.4l2.6 2.2M6 2.4L3.4 4.6"/></g>
+<rect x="404.39" y="841.68" width="138.72" height="110.4" rx="19.87" fill="#000000" opacity="0.45"/>
+<rect x="404.39" y="843.36" width="138.72" height="110.4" rx="19.87" fill="#1B1B21"/>
+<rect x="405.47" y="844.44" width="136.56" height="108.24" rx="18.79" fill="none" stroke="#0A84FF" stroke-width="2.16" opacity="0.55"/>
+<text x="473.75" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="25.2" font-weight="500" fill="#EBEBF0" opacity="0.8" dominant-baseline="central">return</text>
+<g transform="translate(509.5,850.32)" fill="none" stroke="#EBEBF0" stroke-width="2.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"><path d="M8.2 0.9v3.3H2.4M4.4 2.4L2.2 4.2l2.2 1.8"/></g>
+<rect x="562.3" y="845.52" width="77.06" height="110.4" rx="13.87" fill="#000000" opacity="0.55"/>
+<rect x="562.3" y="839.52" width="77.06" height="110.4" rx="13.87" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="562.3" y="839.52" width="77.06" height="110.4" rx="13.87" fill="url(#bface)"/>
+<rect x="563.38" y="840.6" width="74.9" height="108.24" rx="12.79" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(582.84,875.52) scale(1.5000)" fill="none" stroke="#EBEBF0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></g>
+<rect x="658.57" y="901.92" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="658.57" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="658.57" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#bface)"/>
+<rect x="659.65" y="899.4" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(704.81,923.4)"><path d="M-10.80 0.00 L10.80 -9.60 L10.80 9.60Z" fill="#EBEBF0" stroke="#EBEBF0" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+<rect x="758.25" y="843.12" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="758.25" y="839.52" width="92.48" height="51.6" rx="12.0" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="758.25" y="839.52" width="92.48" height="51.6" rx="12.0" fill="url(#bface)"/>
+<rect x="759.33" y="840.6" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(804.48,864.6)"><path d="M0.00 -9.60 L10.80 9.60 L-10.80 9.60Z" fill="#EBEBF0" stroke="#EBEBF0" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+<rect x="758.25" y="901.92" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="758.25" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="758.25" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#bface)"/>
+<rect x="759.33" y="899.4" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(804.48,923.4)"><path d="M0.00 9.60 L10.80 -9.60 L-10.80 -9.60Z" fill="#EBEBF0" stroke="#EBEBF0" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+<rect x="857.92" y="901.92" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="857.92" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#bface)" filter="url(#soft)"/>
+<rect x="857.92" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#bface)"/>
+<rect x="859.0" y="899.4" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#brim)" stroke-width="2.16"/>
+<g transform="translate(904.16,923.4)"><path d="M10.80 0.00 L-10.80 -9.60 L-10.80 9.60Z" fill="#EBEBF0" stroke="#EBEBF0" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+</g>
+<text x="101.8" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 15</text>
+<text x="229.4" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 15</text>
+<text x="364.2" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 15</text>
+<text x="503.3" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 18</text>
+<text x="630.4" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 10</text>
+<text x="734.4" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 12</text>
+<text x="834.1" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 12</text>
+<text x="933.8" y="1038" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#0A84FF" opacity="0.9">flex 12</text>
+<text x="512.0" y="1072" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="14" fill="#EBEBF0" opacity="0.6">row 46pt · gap 5 / group 8 / cluster 3 · half cap 21.5pt · unit = (390−40)/109 = 3.21pt</text>
+<text x="512.0" y="1096" text-anchor="middle" font-family="SF Mono, Menlo, monospace" font-size="14" fill="#EBEBF0" opacity="0.6">radius = clamp(0.18·min(w,h), 5, 9) · legend 11/10.5pt w500 · corner mark 9×7pt α0.5 · return = pressed</text>
+</g>
+<g transform="translate(1024,0)">
+<rect width="1024" height="1200" fill="url(#schassis)"/>
+<rect width="1024" height="1200" fill="url(#ssheen)"/>
+<rect width="1024" height="1200" fill="url(#svignette)"/>
+<rect width="1024" height="1200" filter="url(#grainLight)" opacity="0.16"/>
+<rect width="1024" height="1200" filter="url(#grainDark)" opacity="0.06"/>
+<text x="512.0" y="26" text-anchor="middle" font-family="SF Pro Text, -apple-system, sans-serif" font-size="17" font-weight="600" fill="#1D1D1F" opacity="0.55">Classic Silver</text>
+<g transform="translate(29.60,44.00)">
+<rect width="964.8" height="964.32" rx="33.6" fill="#141417" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2.4"/>
+<rect x="727.2" y="14.4" width="223.2" height="260.64" rx="19.2" fill="#FFFFFF" opacity="0.035"/>
+<rect x="727.2" y="14.4" width="223.2" height="260.64" rx="19.2" fill="url(#ssocket)"/>
+<rect x="728.16" y="15.36" width="221.28" height="258.72" rx="18.24" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.92"/>
+<rect x="727.2" y="564.48" width="223.2" height="260.64" rx="19.2" fill="#FFFFFF" opacity="0.035"/>
+<rect x="727.2" y="564.48" width="223.2" height="260.64" rx="19.2" fill="url(#ssocket)"/>
+<rect x="728.16" y="565.44" width="221.28" height="258.72" rx="18.24" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.92"/>
+<rect x="14.4" y="20.4" width="460.8" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="14.4" width="460.8" height="260.64" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="14.4" y="14.4" width="460.8" height="260.64" rx="21.6" fill="url(#sface)"/>
+<rect x="15.48" y="15.48" width="458.64" height="258.48" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(131.76,113.52) scale(2.4000)" fill="none" stroke="#FF6933" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></g>
+<text x="210.96" y="142.32" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="36.0" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central">语音输入</text>
+<circle cx="458.4" cy="31.2" r="19.2" fill="#FF6933" opacity="0.28" filter="url(#halo)"/>
+<circle cx="458.4" cy="31.2" r="7.2" fill="#FF6933"/>
+<rect x="489.6" y="20.4" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="489.6" y="14.4" width="223.2" height="260.64" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="489.6" y="14.4" width="223.2" height="260.64" rx="21.6" fill="url(#sface)"/>
+<rect x="490.68" y="15.48" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(567.60,82.38) scale(2.8000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l4 3-4 3"/><path d="M12 15h6"/></g>
+<text x="601.2" y="184.48" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">终端</text>
+<rect x="14.4" y="295.44" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="14.4" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#sface)"/>
+<rect x="15.48" y="290.52" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(92.40,357.42) scale(2.8000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g>
+<text x="126.0" y="459.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">复制</text>
+<rect x="252.0" y="295.44" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="252.0" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="252.0" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#sface)"/>
+<rect x="253.08" y="290.52" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(330.00,357.42) scale(2.8000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></g>
+<text x="363.6" y="459.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">粘贴</text>
+<rect x="489.6" y="295.44" width="223.2" height="535.68" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="489.6" y="289.44" width="223.2" height="535.68" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="489.6" y="289.44" width="223.2" height="535.68" rx="21.6" fill="url(#sface)"/>
+<rect x="490.68" y="290.52" width="221.04" height="533.52" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(565.20,491.34) scale(3.0000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></g>
+<text x="601.2" y="600.64" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">图层</text>
+<rect x="727.2" y="295.44" width="223.2" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="727.2" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="727.2" y="289.44" width="223.2" height="260.64" rx="21.6" fill="url(#sface)"/>
+<rect x="728.28" y="290.52" width="221.04" height="258.48" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(805.20,357.42) scale(2.8000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></g>
+<text x="838.8" y="459.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="31.2" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central" letter-spacing="0.5">搜索</text>
+<rect x="14.4" y="570.48" width="460.8" height="260.64" rx="21.6" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="564.48" width="460.8" height="260.64" rx="21.6" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="14.4" y="564.48" width="460.8" height="260.64" rx="21.6" fill="url(#sface)"/>
+<rect x="15.48" y="565.56" width="458.64" height="258.48" rx="20.52" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(134.28,663.60) scale(2.4000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"><path d="M16 18l6-6-6-6"/><path d="M8 6l-6 6 6 6"/></g>
+<text x="213.48" y="692.4" font-family="SF Pro Text, -apple-system, PingFang SC, sans-serif" font-size="36.0" font-weight="600" fill="#F5F5F7" opacity="0.94" dominant-baseline="central">VS Code</text>
+<rect x="14.4" y="845.52" width="115.6" height="110.4" rx="19.87" fill="#000000" opacity="0.55"/>
+<rect x="14.4" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="14.4" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#sface)"/>
+<rect x="15.48" y="840.6" width="113.44" height="108.24" rx="18.79" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<text x="72.2" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="26.4" font-weight="500" fill="#F5F5F7" opacity="0.92" dominant-baseline="central">esc</text>
+<rect x="142.0" y="845.52" width="115.6" height="110.4" rx="19.87" fill="#000000" opacity="0.55"/>
+<rect x="142.0" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="142.0" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#sface)"/>
+<rect x="143.08" y="840.6" width="113.44" height="108.24" rx="18.79" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<text x="199.79" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="26.4" font-weight="500" fill="#F5F5F7" opacity="0.92" dominant-baseline="central">tab</text>
+<g transform="translate(223.99,850.32)" fill="none" stroke="#F5F5F7" stroke-width="2.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"><path d="M0.6 3.5H6.2M4.2 1.5l2.4 2-2.4 2M8.2 1v5"/></g>
+<rect x="276.79" y="845.52" width="115.6" height="110.4" rx="19.87" fill="#000000" opacity="0.55"/>
+<rect x="276.79" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="276.79" y="839.52" width="115.6" height="110.4" rx="19.87" fill="url(#sface)"/>
+<rect x="277.87" y="840.6" width="113.44" height="108.24" rx="18.79" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<text x="334.59" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="25.2" font-weight="500" fill="#F5F5F7" opacity="0.92" dominant-baseline="central">delete</text>
+<g transform="translate(358.79,850.32)" fill="none" stroke="#F5F5F7" stroke-width="2.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"><path d="M1.6 0.9h6.2a1 1 0 0 1 1 1v3.2a1 1 0 0 1-1 1H1.6L0.2 3.5zM3.4 2.4l2.6 2.2M6 2.4L3.4 4.6"/></g>
+<rect x="404.39" y="841.68" width="138.72" height="110.4" rx="19.87" fill="#000000" opacity="0.45"/>
+<rect x="404.39" y="843.36" width="138.72" height="110.4" rx="19.87" fill="#1A1A1C"/>
+<rect x="405.47" y="844.44" width="136.56" height="108.24" rx="18.79" fill="none" stroke="#007AFF" stroke-width="2.16" opacity="0.55"/>
+<text x="473.75" y="893.52" text-anchor="middle" font-family="SF Pro Text, -apple-system, Helvetica Neue, sans-serif" font-size="25.2" font-weight="500" fill="#F5F5F7" opacity="0.8" dominant-baseline="central">return</text>
+<g transform="translate(509.5,850.32)" fill="none" stroke="#F5F5F7" stroke-width="2.64" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"><path d="M8.2 0.9v3.3H2.4M4.4 2.4L2.2 4.2l2.2 1.8"/></g>
+<rect x="562.3" y="845.52" width="77.06" height="110.4" rx="13.87" fill="#000000" opacity="0.55"/>
+<rect x="562.3" y="839.52" width="77.06" height="110.4" rx="13.87" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="562.3" y="839.52" width="77.06" height="110.4" rx="13.87" fill="url(#sface)"/>
+<rect x="563.38" y="840.6" width="74.9" height="108.24" rx="12.79" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(582.84,875.52) scale(1.5000)" fill="none" stroke="#F5F5F7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M8 16h8"/></g>
+<rect x="658.57" y="901.92" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="658.57" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="658.57" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#sface)"/>
+<rect x="659.65" y="899.4" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(704.81,923.4)"><path d="M-10.80 0.00 L10.80 -9.60 L10.80 9.60Z" fill="#F5F5F7" stroke="#F5F5F7" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+<rect x="758.25" y="843.12" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="758.25" y="839.52" width="92.48" height="51.6" rx="12.0" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="758.25" y="839.52" width="92.48" height="51.6" rx="12.0" fill="url(#sface)"/>
+<rect x="759.33" y="840.6" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(804.48,864.6)"><path d="M0.00 -9.60 L10.80 9.60 L-10.80 9.60Z" fill="#F5F5F7" stroke="#F5F5F7" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+<rect x="758.25" y="901.92" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="758.25" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="758.25" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#sface)"/>
+<rect x="759.33" y="899.4" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(804.48,923.4)"><path d="M0.00 9.60 L10.80 -9.60 L-10.80 -9.60Z" fill="#F5F5F7" stroke="#F5F5F7" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+<rect x="857.92" y="901.92" width="92.48" height="51.6" rx="12.0" fill="#000000" opacity="0.55"/>
+<rect x="857.92" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#sface)" filter="url(#soft)"/>
+<rect x="857.92" y="898.32" width="92.48" height="51.6" rx="12.0" fill="url(#sface)"/>
+<rect x="859.0" y="899.4" width="90.32" height="49.44" rx="10.92" fill="none" stroke="url(#srim)" stroke-width="2.16"/>
+<g transform="translate(904.16,923.4)"><path d="M10.80 0.00 L-10.80 -9.60 L-10.80 9.60Z" fill="#F5F5F7" stroke="#F5F5F7" stroke-width="2.88" stroke-linejoin="round" opacity="0.92"/></g>
+</g>
+</g>
+</svg>

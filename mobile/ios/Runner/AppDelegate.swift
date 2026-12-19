@@ -1,10 +1,13 @@
+import AVFoundation
 import Flutter
 import Network
+import Speech
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var awdlPlugin: AwdlChannelHandler?
+  private var speechPlugin: SpeechChannelHandler?
 
   override func application(
     _ application: UIApplication,
@@ -19,6 +22,10 @@ import UIKit
     let handler = AwdlChannelHandler()
     handler.register(with: messenger)
     self.awdlPlugin = handler
+
+    let speech = SpeechChannelHandler()
+    speech.register(with: messenger)
+    self.speechPlugin = speech
   }
 }
 
@@ -164,6 +171,134 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
       self.browser?.cancel()
       self.browser = nil
     }
+  }
+
+  private func emit(_ payload: [String: Any]) {
+    DispatchQueue.main.async { [weak self] in
+      self?.eventSink?(payload)
+    }
+  }
+}
+
+/// Native iOS on-device/Apple Speech recognizer for iPhone-mic voice input directly to Mac.
+final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
+  private let audioEngine = AVAudioEngine()
+  private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+  private var recognitionTask: SFSpeechRecognitionTask?
+  private var eventSink: FlutterEventSink?
+  private var latestText: String = ""
+  private var isRecording: Bool = false
+
+  func register(with messenger: FlutterBinaryMessenger) {
+    let method = FlutterMethodChannel(name: "com.kral.couchpad/speech", binaryMessenger: messenger)
+    method.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { return }
+      switch call.method {
+      case "start":
+        let localeId = (call.arguments as? String) ?? "zh-CN"
+        self.requestAndStart(localeId: localeId, result: result)
+      case "stop":
+        let text = self.stopRecording()
+        result(text)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    let events = FlutterEventChannel(name: "com.kral.couchpad/speech_events", binaryMessenger: messenger)
+    events.setStreamHandler(self)
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    self.eventSink = events
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    self.eventSink = nil
+    return nil
+  }
+
+  private func requestAndStart(localeId: String, result: @escaping FlutterResult) {
+    SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
+      guard authStatus == .authorized else {
+        DispatchQueue.main.async { result(false) }
+        return
+      }
+      AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+        DispatchQueue.main.async {
+          guard granted, let self = self else {
+            result(false)
+            return
+          }
+          let ok = self.beginSession(localeId: localeId)
+          result(ok)
+        }
+      }
+    }
+  }
+
+  private func beginSession(localeId: String) -> Bool {
+    _ = stopRecording()
+    latestText = ""
+
+    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId)),
+          recognizer.isAvailable else {
+      return false
+    }
+
+    do {
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+      try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+      let req = SFSpeechAudioBufferRecognitionRequest()
+      req.shouldReportPartialResults = true
+      self.recognitionRequest = req
+
+      let inputNode = audioEngine.inputNode
+      let format = inputNode.outputFormat(forBus: 0)
+      inputNode.removeTap(onBus: 0)
+      inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        req.append(buffer)
+      }
+
+      audioEngine.prepare()
+      try audioEngine.start()
+      isRecording = true
+
+      recognitionTask = recognizer.recognitionTask(with: req) { [weak self] res, err in
+        guard let self = self else { return }
+        if let res = res {
+          self.latestText = res.bestTranscription.formattedString
+          self.emit(["type": "partial", "text": self.latestText, "final": res.isFinal])
+        }
+        if err != nil {
+          _ = self.stopRecording()
+        }
+      }
+      emit(["type": "started"])
+      return true
+    } catch {
+      _ = stopRecording()
+      return false
+    }
+  }
+
+  private func stopRecording() -> String {
+    let finalOut = latestText
+    if isRecording {
+      audioEngine.stop()
+      audioEngine.inputNode.removeTap(onBus: 0)
+      recognitionRequest?.endAudio()
+      recognitionTask?.cancel()
+      recognitionRequest = nil
+      recognitionTask = nil
+      isRecording = false
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      emit(["type": "stopped", "text": finalOut])
+    }
+    return finalOut
   }
 
   private func emit(_ payload: [String: Any]) {

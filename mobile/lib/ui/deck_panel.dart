@@ -42,8 +42,12 @@ class _DeckPanelState extends State<DeckPanel> {
   bool _previewValid = true;
   Offset _dragAccum = Offset.zero;
 
+  List<ActionGroupModel> get _visibleGroups => widget.controller.groups
+      .where((g) => g.id != 'builtins')
+      .toList(growable: false);
+
   int get _tabCount =>
-      widget.controller.groups.isEmpty ? 0 : widget.controller.groups.length + 1;
+      widget.controller.groups.isEmpty ? 0 : _visibleGroups.length + 1;
 
   @override
   void didUpdateWidget(covariant DeckPanel oldWidget) {
@@ -140,9 +144,13 @@ class _DeckPanelState extends State<DeckPanel> {
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Center(
                         child: Text(
-                          '所有可用动作都已在主控台上',
+                          '当前配置中的动作均已在主控台\n编辑电脑端 desktop/config.yaml（或让你的 Agent 添加）即可实时同步',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: CouchColors.textMuted, fontSize: 12.5),
+                            color: CouchColors.textMuted,
+                            fontSize: 12,
+                            height: 1.5,
+                          ),
                         ),
                       ),
                     )
@@ -207,56 +215,6 @@ class _DeckPanelState extends State<DeckPanel> {
     );
   }
 
-  Future<void> _openQuickType() async {
-    HapticFeedback.selectionClick();
-    final ctrl = TextEditingController();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final inset = MediaQuery.of(ctx).viewInsets.bottom;
-        return Container(
-          decoration: BoxDecoration(
-            color: CouchColors.bgPanel,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border(top: BorderSide(color: CouchColors.borderStrong)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 16 + inset),
-          child: Row(
-            children: [
-              Expanded(
-                child: ShadInput(
-                  controller: ctrl,
-                  autofocus: true,
-                  placeholder: const Text('输入文字直接发送到 Mac…'),
-                  onSubmitted: (val) {
-                    if (val.isNotEmpty) {
-                      widget.controller.sendText(val);
-                      Navigator.of(ctx).pop();
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              ShadButton(
-                size: ShadButtonSize.sm,
-                onPressed: () {
-                  if (ctrl.text.isNotEmpty) {
-                    widget.controller.sendText(ctrl.text);
-                  }
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text('发送'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    ctrl.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -274,12 +232,18 @@ class _DeckPanelState extends State<DeckPanel> {
             child: widget.editMode ? _buildEditToolbar() : _buildTabStrip(),
           ),
           const SizedBox(height: 8),
-          // Recessed Space Black keyboard well
+          // Recessed MacBook keyboard well containing 4x3 custom Bento deck + 10pt partition + 46pt Mac function row
           Expanded(
             child: Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: CouchColors.keycapWell,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: CouchColors.current.brightness == Brightness.light
+                      ? const [Color(0xFF191A1C), Color(0xFF161718)]
+                      : const [Color(0xFF0C0C0E), Color(0xFF0A0A0C)],
+                ),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: widget.editMode
@@ -287,87 +251,134 @@ class _DeckPanelState extends State<DeckPanel> {
                       : CouchColors.borderOnKeycap,
                 ),
               ),
-              child: PageView.builder(
-                controller: _pageController,
-                physics: widget.editMode
-                    ? const NeverScrollableScrollPhysics()
-                    : const PageScrollPhysics(),
-                onPageChanged: (idx) {
-                  if (idx != _selectedTab) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _selectedTab = idx);
-                  }
-                },
-                itemCount: _tabCount,
-                itemBuilder: (context, idx) {
-                  if (idx == 0) {
-                    return _buildBentoCanvas();
-                  }
-                  return _buildGroupGrid(c.groups[idx - 1].items);
-                },
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ClipRect(
+                      child: PageView.builder(
+                        controller: _pageController,
+                        physics: widget.editMode
+                            ? const NeverScrollableScrollPhysics()
+                            : const PageScrollPhysics(),
+                        onPageChanged: (idx) {
+                          if (idx != _selectedTab) {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedTab = idx);
+                          }
+                        },
+                        itemCount: _tabCount,
+                        itemBuilder: (context, idx) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: idx == 0
+                                ? _buildBentoCanvas()
+                                : _buildGroupGrid(_visibleGroups[idx - 1].items),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Authentic 46pt MacBook bottom function row: tab / delete / return / caps + inverted-T arrows
+                  Opacity(
+                    opacity: c.isConnected ? 1.0 : 0.42,
+                    child: SizedBox(
+                      height: 46,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 12,
+                            child: _MacFunctionKey(
+                              label: 'tab',
+                              fontSize: 10.5,
+                              cornerGlyph: _MacCornerGlyph.tab,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_tab'),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            flex: 15,
+                            child: _MacFunctionKey(
+                              label: 'delete',
+                              fontSize: 10.5,
+                              cornerGlyph: _MacCornerGlyph.delete,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_backspace'),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            flex: 17,
+                            child: _MacFunctionKey(
+                              label: 'return',
+                              fontSize: 10.5,
+                              cornerGlyph: _MacCornerGlyph.ret,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_return'),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            flex: 13,
+                            child: _MacFunctionKey(
+                              label: 'caps',
+                              fontSize: 10.5,
+                              cornerGlyph: _MacCornerGlyph.caps,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_capslock'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          // Inverted-T Arrow Cluster (21.5pt half-height caps, 3pt gaps)
+                          Expanded(
+                            flex: 10,
+                            child: _MacArrowKey(
+                              direction: _ArrowDir.left,
+                              bottomAlignedWithFullHitArea: true,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_left'),
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            flex: 10,
+                            child: Column(
+                              children: [
+                                Expanded(
+                                  child: _MacArrowKey(
+                                    direction: _ArrowDir.up,
+                                    enabled: c.isConnected,
+                                    onTap: () => c.triggerAction('__key_up'),
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Expanded(
+                                  child: _MacArrowKey(
+                                    direction: _ArrowDir.down,
+                                    enabled: c.isConnected,
+                                    onTap: () => c.triggerAction('__key_down'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            flex: 10,
+                            child: _MacArrowKey(
+                              direction: _ArrowDir.right,
+                              bottomAlignedWithFullHitArea: true,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_right'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Slim MacBook function & arrow key row
-          SizedBox(
-            height: 34,
-            child: Row(
-              children: [
-                _MiniMacKey(
-                  label: 'esc',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_esc'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: 'tab',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_tab'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: '←',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_left'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: '↑',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_up'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: '↓',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_down'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: '→',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_right'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: '⌫',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_backspace'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  label: '⏎',
-                  enabled: c.isConnected,
-                  onTap: () => c.triggerAction('__key_return'),
-                ),
-                const SizedBox(width: 5),
-                _MiniMacKey(
-                  icon: lc.LucideIcons.keyboard,
-                  enabled: c.isConnected,
-                  onTap: _openQuickType,
-                ),
-              ],
             ),
           ),
         ],
@@ -376,14 +387,14 @@ class _DeckPanelState extends State<DeckPanel> {
   }
 
   Widget _buildTabStrip() {
-    final c = widget.controller;
+    final visible = _visibleGroups;
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       itemCount: _tabCount,
       separatorBuilder: (_, _) => const SizedBox(width: 6),
       itemBuilder: (context, idx) {
         final active = idx == _selectedTab;
-        final label = idx == 0 ? '主控台' : c.groups[idx - 1].name;
+        final label = idx == 0 ? '主控台' : visible[idx - 1].name;
         return GestureDetector(
           onTap: () => _selectTab(idx),
           child: AnimatedContainer(
@@ -455,7 +466,7 @@ class _DeckPanelState extends State<DeckPanel> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 6.0;
+        const gap = 7.0;
         final cellW =
             (constraints.maxWidth - gap * (BentoGridEngine.cols - 1)) /
                 BentoGridEngine.cols;
@@ -473,26 +484,47 @@ class _DeckPanelState extends State<DeckPanel> {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // Background 4x3 recessed slot guides (visible in edit mode)
-            if (widget.editMode)
-              for (int r = 0; r < BentoGridEngine.rows; r++)
-                for (int col = 0; col < BentoGridEngine.cols; col++)
-                  Positioned(
-                    left: col * (cellW + gap),
-                    top: r * (cellH + gap),
-                    width: cellW,
-                    height: cellH,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: CouchColors.editSlotBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: CouchColors.editSlotBorder,
-                          width: 0.8,
-                        ),
+            // Background 4x3 recessed slot guides (subtle recessed sockets in normal mode, crisp slots in edit mode)
+            for (int r = 0; r < BentoGridEngine.rows; r++)
+              for (int col = 0; col < BentoGridEngine.cols; col++)
+                Positioned(
+                  left: col * (cellW + gap),
+                  top: r * (cellH + gap),
+                  width: cellW,
+                  height: cellH,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: widget.editMode
+                          ? null
+                          : LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: CouchColors.current.brightness ==
+                                      Brightness.light
+                                  ? const [
+                                      Color(0xFF0E0F11),
+                                      Color(0xFF121315),
+                                    ]
+                                  : const [
+                                      Color(0xFF08080A),
+                                      Color(0xFF0C0C0E),
+                                    ],
+                            ),
+                      color: widget.editMode ? CouchColors.editSlotBg : null,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: widget.editMode
+                            ? CouchColors.editSlotBorder
+                            : Colors.white.withValues(
+                                alpha: CouchColors.current.brightness ==
+                                        Brightness.light
+                                    ? 0.05
+                                    : 0.035),
+                        width: 0.65,
                       ),
                     ),
                   ),
+                ),
 
             // Live collision-checked snap ghost during drag/resize
             if (widget.editMode && _previewTile != null)
@@ -761,25 +793,39 @@ class _DeckPanelState extends State<DeckPanel> {
   }
 
   Widget _buildGroupGrid(List<ActionItemModel> items) {
-    return GridView.builder(
-      physics: const ClampingScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 6,
-        crossAxisSpacing: 6,
-        childAspectRatio: 1.25,
-      ),
-      itemCount: items.length,
-      itemBuilder: (context, i) {
-        final item = items[i];
-        return _MagicKeycap(
-          item: item,
-          w: 1,
-          h: 1,
-          enabled: widget.controller.isConnected,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            widget.controller.triggerAction(item.id);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const cols = 3;
+        const gap = 7.0;
+        final visibleRows = (items.length / cols).ceil().clamp(1, 3);
+        final cellW = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        final cellH =
+            ((constraints.maxHeight - gap * (visibleRows - 1)) / visibleRows)
+                .clamp(48.0, 120.0);
+        final ratio = (cellW / cellH).clamp(0.85, 2.4);
+
+        return GridView.builder(
+          padding: EdgeInsets.zero,
+          physics: const ClampingScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisSpacing: gap,
+            crossAxisSpacing: gap,
+            childAspectRatio: ratio,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, i) {
+            final item = items[i];
+            return _MagicKeycap(
+              item: item,
+              w: 1,
+              h: 1,
+              enabled: widget.controller.isConnected,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                widget.controller.triggerAction(item.id);
+              },
+            );
           },
         );
       },
@@ -941,7 +987,7 @@ class _MagicKeycapState extends State<_MagicKeycap> {
         curve: Curves.easeOut,
         transform: Matrix4.translationValues(0, _pressed ? 1.6 : 0, 0),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -951,42 +997,56 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                     ? [CouchColors.keycapHeroTop, CouchColors.keycapHeroBottom]
                     : [CouchColors.keycapTop, CouchColors.keycapBottom]),
           ),
-          border: Border.all(
-            color: _pressed
-                ? CouchColors.orange.withValues(alpha: 0.75)
-                : CouchColors.keycapRimTop.withValues(alpha: 0.55),
-            width: 0.9,
-          ),
           boxShadow: _pressed
               ? const []
               : const [
+                  // Ultra-thin 1mm scissor-switch contact shadow (no heavy plastic drop block)
                   BoxShadow(
-                    color: Color(0xFF121216),
-                    offset: Offset(0, 2.5),
-                    blurRadius: 0,
-                  ),
-                  BoxShadow(
-                    color: Color(0x99000000),
-                    offset: Offset(0, 4),
-                    blurRadius: 6,
+                    color: Color(0x6B000000),
+                    offset: Offset(0, 1.0),
+                    blurRadius: 2.0,
                   ),
                 ],
         ),
-        child: Opacity(
-          opacity: opacity,
-          child: Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 6,
-                right: 6,
-                child: Container(
-                  height: 0.8,
-                  color: _pressed
-                      ? Colors.transparent
-                      : CouchColors.keycapHighlight,
-                ),
-              ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: CustomPaint(
+            foregroundPainter: _KeycapRimPainter(
+              radius: 8,
+              pressed: _pressed,
+              isSilver: CouchColors.current.brightness == Brightness.light,
+              pressedColor: CouchColors.appleBlue,
+            ),
+            child: Opacity(
+              opacity: opacity,
+              child: Stack(
+                children: [
+                  // Authentic concave keycap dish: slightly darker recessed center, gently raised outer rim
+                  if (!_pressed)
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(0.0, 0.04),
+                            radius: 0.88,
+                            stops: const [0.0, 0.62, 1.0],
+                            colors: [
+                              Colors.black.withValues(
+                                  alpha: CouchColors.current.brightness ==
+                                          Brightness.light
+                                      ? 0.16
+                                      : 0.22),
+                              Colors.black.withValues(alpha: 0.04),
+                              Colors.white.withValues(
+                                  alpha: CouchColors.current.brightness ==
+                                          Brightness.light
+                                      ? 0.045
+                                      : 0.032),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
               if (widget.editBadge != null)
                 Positioned(
                   top: 4,
@@ -1025,28 +1085,41 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final tight = box.maxHeight < 48;
-                    final iconSize =
-                        isLarge ? 26.0 : (tight ? 14.0 : 18.0);
-                    final fontSize =
-                        isLarge ? 13.5 : (tight ? 9.5 : 10.5);
-                    final gap = isLarge ? 8.0 : (tight ? 2.0 : 5.0);
+                    final scale = tight ? 0.76 : 1.0;
+                    final isTall = widget.w == 1 && widget.h >= 2;
+                    final isMega = widget.w >= 3 && widget.h >= 3;
+                    final iconSize = (isMega
+                            ? 44.0
+                            : isLarge
+                                ? 36.0
+                                : isTall
+                                    ? 28.0
+                                    : 25.0) *
+                        scale;
+                    final fontSize = (isMega
+                            ? 16.0
+                            : isLarge
+                                ? 14.5
+                                : 12.5) *
+                        scale;
+                    final gap = (isLarge ? 9.0 : 6.0) * scale;
 
                     return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      padding: const EdgeInsets.fromLTRB(5, 0, 5, 1),
                       child: isWide
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   mapCouchIcon(widget.item.icon),
-                                  size: tight ? 14.5 : 18.0,
+                                  size: (tight ? 16.0 : 22.0),
                                   color: _pressed
                                       ? CouchColors.appleBlue
                                       : (isVoice
                                           ? CouchColors.orange
                                           : CouchColors.onKeycap),
                                 ),
-                                const SizedBox(width: 7),
+                                const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     widget.item.label,
@@ -1055,9 +1128,12 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                     style: TextStyle(
                                       color: _pressed
                                           ? Colors.white
-                                          : CouchColors.onKeycap,
-                                      fontSize: tight ? 11.0 : 12.5,
+                                          : CouchColors.onKeycap
+                                              .withValues(alpha: 0.94),
+                                      fontSize: tight ? 11.5 : 14.5,
                                       fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.2,
+                                      height: 1.15,
                                     ),
                                   ),
                                 ),
@@ -1084,10 +1160,11 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                     color: _pressed
                                         ? Colors.white
                                         : CouchColors.onKeycap
-                                            .withValues(alpha: 0.92),
+                                            .withValues(alpha: 0.94),
                                     fontSize: fontSize,
-                                    fontWeight: FontWeight.w500,
-                                    letterSpacing: -0.1,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.2,
+                                    height: 1.15,
                                   ),
                                 ),
                               ],
@@ -1096,7 +1173,9 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                   },
                 ),
               ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1104,67 +1183,454 @@ class _MagicKeycapState extends State<_MagicKeycap> {
   }
 }
 
-class _MiniMacKey extends StatefulWidget {
-  final String? label;
-  final IconData? icon;
+enum _MacCornerGlyph { tab, delete, ret, caps }
+
+enum _ArrowDir { left, up, down, right }
+
+/// Authentic MacBook bottom function keycap (esc, tab, delete, return, quick-type)
+/// with Apple-style bottom silk-screened legend & custom-drawn top-right corner glyph.
+class _MacFunctionKey extends StatefulWidget {
+  final String label;
+  final double fontSize;
+  final _MacCornerGlyph? cornerGlyph;
   final bool enabled;
   final VoidCallback onTap;
 
-  const _MiniMacKey({
-    this.label,
-    this.icon,
+  const _MacFunctionKey({
+    required this.label,
+    this.fontSize = 11,
+    this.cornerGlyph,
     required this.enabled,
     required this.onTap,
   });
 
   @override
-  State<_MiniMacKey> createState() => _MiniMacKeyState();
+  State<_MacFunctionKey> createState() => _MacFunctionKeyState();
 }
 
-class _MiniMacKeyState extends State<_MiniMacKey> {
+class _MacFunctionKeyState extends State<_MacFunctionKey> {
   bool _down = false;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTapDown: widget.enabled ? (_) => setState(() => _down = true) : null,
-        onTapUp: widget.enabled
-            ? (_) {
-                setState(() => _down = false);
-                HapticFeedback.selectionClick();
-                widget.onTap();
-              }
-            : null,
-        onTapCancel: () {
-          if (_down) setState(() => _down = false);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 60),
-          transform: Matrix4.translationValues(0, _down ? 1.2 : 0, 0),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: _down ? CouchColors.keycapPressed : CouchColors.keycapBottom,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: _down
-                  ? CouchColors.appleBlue.withValues(alpha: 0.6)
-                  : CouchColors.keycapRimTop.withValues(alpha: 0.55),
-              width: 0.8,
-            ),
+    return GestureDetector(
+      onTapDown: widget.enabled ? (_) => setState(() => _down = true) : null,
+      onTapUp: widget.enabled
+          ? (_) {
+              setState(() => _down = false);
+              HapticFeedback.selectionClick();
+              widget.onTap();
+            }
+          : null,
+      onTapCancel: () {
+        if (_down) setState(() => _down = false);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 60),
+        transform: Matrix4.translationValues(0, _down ? 1.5 : 0, 0),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(7.5),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: _down
+                ? [CouchColors.keycapPressed, CouchColors.keycapPressed]
+                : [CouchColors.keycapTop, CouchColors.keycapBottom],
           ),
-          child: widget.icon != null
-              ? Icon(widget.icon, size: 14, color: CouchColors.onKeycap)
-              : Text(
-                  widget.label ?? '',
-                  style: TextStyle(
-                    color: CouchColors.onKeycap,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+          boxShadow: _down
+              ? const []
+              : const [
+                  BoxShadow(
+                    color: Color(0x6B000000),
+                    offset: Offset(0, 1.0),
+                    blurRadius: 2.0,
+                  ),
+                ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(7.5),
+          child: CustomPaint(
+            foregroundPainter: _KeycapRimPainter(
+              radius: 7.5,
+              pressed: _down,
+              isSilver: CouchColors.current.brightness == Brightness.light,
+              pressedColor: CouchColors.appleBlue,
+            ),
+            child: Stack(
+              children: [
+                // Authentic concave keycap dish: slightly darker recessed center, gently raised outer rim
+                if (!_down)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0.0, 0.04),
+                          radius: 0.88,
+                          stops: const [0.0, 0.62, 1.0],
+                          colors: [
+                            Colors.black.withValues(
+                                alpha: CouchColors.current.brightness ==
+                                        Brightness.light
+                                    ? 0.15
+                                    : 0.20),
+                            Colors.black.withValues(alpha: 0.04),
+                            Colors.white.withValues(
+                                alpha: CouchColors.current.brightness ==
+                                        Brightness.light
+                                    ? 0.04
+                                    : 0.03),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+            if (widget.cornerGlyph != null)
+              Positioned(
+                top: 4.5,
+                right: 5,
+                child: SizedBox(
+                  width: 9,
+                  height: 7,
+                  child: CustomPaint(
+                    painter: _CornerGlyphPainter(
+                      glyph: widget.cornerGlyph!,
+                      color: CouchColors.onKeycap.withValues(alpha: 0.5),
+                    ),
                   ),
                 ),
+              ),
+            Align(
+              alignment: widget.cornerGlyph != null
+                  ? Alignment.bottomCenter
+                  : Alignment.center,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  5,
+                  0,
+                  5,
+                  widget.cornerGlyph != null ? 7 : 0,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label,
+                    style: TextStyle(
+                      color: _down
+                          ? Colors.white
+                          : CouchColors.onKeycap.withValues(alpha: 0.92),
+                      fontSize: widget.fontSize,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
+}
+
+/// Inverted-T MacBook arrow key (half-height 21.5pt cap, with optional full-row hit target for ◀/▶).
+class _MacArrowKey extends StatefulWidget {
+  final _ArrowDir direction;
+  final bool bottomAlignedWithFullHitArea;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _MacArrowKey({
+    required this.direction,
+    this.bottomAlignedWithFullHitArea = false,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  State<_MacArrowKey> createState() => _MacArrowKeyState();
+}
+
+class _MacArrowKeyState extends State<_MacArrowKey> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cap = AnimatedContainer(
+      duration: const Duration(milliseconds: 55),
+      height: widget.bottomAlignedWithFullHitArea ? 21.5 : double.infinity,
+      transform: Matrix4.translationValues(0, _down ? 1.0 : 0, 0),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(5.0),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: _down
+              ? [CouchColors.keycapPressed, CouchColors.keycapPressed]
+              : [CouchColors.keycapTop, CouchColors.keycapBottom],
+        ),
+        boxShadow: _down
+            ? const []
+            : const [
+                BoxShadow(
+                  color: Color(0x6B000000),
+                  offset: Offset(0, 1.0),
+                  blurRadius: 1.8,
+                ),
+              ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(5.0),
+        child: CustomPaint(
+          foregroundPainter: _KeycapRimPainter(
+            radius: 5.0,
+            pressed: _down,
+            isSilver: CouchColors.current.brightness == Brightness.light,
+            pressedColor: CouchColors.appleBlue,
+          ),
+          child: Stack(
+            children: [
+              // Authentic concave keycap dish: slightly darker recessed center, gently raised outer rim
+              if (!_down)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0.0, 0.04),
+                        radius: 0.88,
+                        stops: const [0.0, 0.62, 1.0],
+                        colors: [
+                          Colors.black.withValues(
+                              alpha: CouchColors.current.brightness ==
+                                      Brightness.light
+                                  ? 0.15
+                                  : 0.20),
+                          Colors.black.withValues(alpha: 0.04),
+                          Colors.white.withValues(
+                              alpha: CouchColors.current.brightness ==
+                                      Brightness.light
+                                  ? 0.04
+                                  : 0.03),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              Center(
+                child: SizedBox(
+                  width: 9,
+                  height: 8,
+                  child: CustomPaint(
+                    painter: _ArrowTrianglePainter(
+                      direction: widget.direction,
+                      color: _down
+                          ? CouchColors.appleBlue
+                          : CouchColors.onKeycap.withValues(alpha: 0.88),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: widget.enabled ? (_) => setState(() => _down = true) : null,
+      onTapUp: widget.enabled
+          ? (_) {
+              setState(() => _down = false);
+              HapticFeedback.selectionClick();
+              widget.onTap();
+            }
+          : null,
+      onTapCancel: () {
+        if (_down) setState(() => _down = false);
+      },
+      child: widget.bottomAlignedWithFullHitArea
+          ? Align(alignment: Alignment.bottomCenter, child: cap)
+          : cap,
+    );
+  }
+}
+
+class _CornerGlyphPainter extends CustomPainter {
+  final _MacCornerGlyph glyph;
+  final Color color;
+
+  const _CornerGlyphPainter({required this.glyph, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final w = size.width;
+    final h = size.height;
+    switch (glyph) {
+      case _MacCornerGlyph.tab:
+        canvas.drawLine(Offset(0.5, h * 0.5), Offset(w - 2.5, h * 0.5), p);
+        canvas.drawLine(Offset(w - 4.8, h * 0.2), Offset(w - 2.5, h * 0.5), p);
+        canvas.drawLine(Offset(w - 4.8, h * 0.8), Offset(w - 2.5, h * 0.5), p);
+        canvas.drawLine(Offset(w - 0.8, h * 0.12), Offset(w - 0.8, h * 0.88), p);
+        break;
+      case _MacCornerGlyph.delete:
+        final path = Path()
+          ..moveTo(w * 0.35, 0.5)
+          ..lineTo(w - 0.5, 0.5)
+          ..lineTo(w - 0.5, h - 0.5)
+          ..lineTo(w * 0.35, h - 0.5)
+          ..lineTo(0.8, h * 0.5)
+          ..close();
+        canvas.drawPath(path, p);
+        break;
+      case _MacCornerGlyph.ret:
+        final path = Path()
+          ..moveTo(w - 1, 0.8)
+          ..lineTo(w - 1, h * 0.65)
+          ..lineTo(1.5, h * 0.65);
+        canvas.drawPath(path, p);
+        canvas.drawLine(Offset(3.6, h * 0.35), Offset(1.5, h * 0.65), p);
+        canvas.drawLine(Offset(3.6, h * 0.92), Offset(1.5, h * 0.65), p);
+        break;
+      case _MacCornerGlyph.caps:
+        // Authentic MacBook Caps Lock glyph (⇪): hollow up-arrow + bottom bar
+        final arrow = Path()
+          ..moveTo(w * 0.5, 0.5)
+          ..lineTo(w - 1.2, h * 0.48)
+          ..lineTo(w * 0.68, h * 0.48)
+          ..lineTo(w * 0.68, h * 0.72)
+          ..lineTo(w * 0.32, h * 0.72)
+          ..lineTo(w * 0.32, h * 0.48)
+          ..lineTo(1.2, h * 0.48)
+          ..close();
+        canvas.drawPath(arrow, p);
+        canvas.drawLine(
+          Offset(w * 0.30, h - 0.5),
+          Offset(w * 0.70, h - 0.5),
+          p,
+        );
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CornerGlyphPainter old) =>
+      old.glyph != glyph || old.color != color;
+}
+
+class _ArrowTrianglePainter extends CustomPainter {
+  final _ArrowDir direction;
+  final Color color;
+
+  const _ArrowTrianglePainter({required this.direction, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final w = size.width;
+    final h = size.height;
+    final path = Path();
+    switch (direction) {
+      case _ArrowDir.up:
+        path
+          ..moveTo(w * 0.5, 1.0)
+          ..lineTo(w - 1.2, h - 1.2)
+          ..lineTo(1.2, h - 1.2)
+          ..close();
+        break;
+      case _ArrowDir.down:
+        path
+          ..moveTo(1.2, 1.2)
+          ..lineTo(w - 1.2, 1.2)
+          ..lineTo(w * 0.5, h - 1.0)
+          ..close();
+        break;
+      case _ArrowDir.left:
+        path
+          ..moveTo(1.2, h * 0.5)
+          ..lineTo(w - 1.5, 1.0)
+          ..lineTo(w - 1.5, h - 1.0)
+          ..close();
+        break;
+      case _ArrowDir.right:
+        path
+          ..moveTo(1.5, 1.0)
+          ..lineTo(w - 1.2, h * 0.5)
+          ..lineTo(1.5, h - 1.0)
+          ..close();
+        break;
+    }
+    canvas.drawPath(path, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ArrowTrianglePainter old) =>
+      old.direction != direction || old.color != color;
+}
+
+/// Paints MiniMax M4's whisper-soft matte keycap bevel rim (pure optical luminance, zero harsh edge).
+class _KeycapRimPainter extends CustomPainter {
+  final double radius;
+  final bool pressed;
+  final bool isSilver;
+  final Color pressedColor;
+
+  const _KeycapRimPainter({
+    required this.radius,
+    required this.pressed,
+    required this.isSilver,
+    required this.pressedColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(0.45);
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.75;
+
+    if (pressed) {
+      paint.color = pressedColor.withValues(alpha: 0.50);
+    } else {
+      paint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.55, 1.0],
+        colors: isSilver
+            ? const [
+                Color(0x24FFFFFF), // 0.14 top specular
+                Color(0x09FFFFFF), // 0.035 mid falloff
+                Color(0x00FFFFFF), // 0.0 bottom fade
+              ]
+            : const [
+                Color(0x1AFFFFFF), // 0.10 top specular
+                Color(0x06FFFFFF), // 0.025 mid falloff
+                Color(0x00FFFFFF), // 0.0 bottom fade
+              ],
+      ).createShader(rect);
+    }
+
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _KeycapRimPainter old) =>
+      old.radius != radius ||
+      old.pressed != pressed ||
+      old.isSilver != isSilver ||
+      old.pressedColor != pressedColor;
 }

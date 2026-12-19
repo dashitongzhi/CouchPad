@@ -50,21 +50,25 @@ class ConfigSyncModel {
   final double defaultSensitivity;
   final bool naturalScroll;
   final List<ActionGroupModel> groups;
+  final List<String> audioInputs;
 
   const ConfigSyncModel({
     required this.version,
     required this.defaultSensitivity,
     required this.naturalScroll,
     required this.groups,
+    this.audioInputs = const [],
   });
 
   factory ConfigSyncModel.fromJson(Map<String, dynamic> json) {
     final rawGroups = (json['groups'] as List<dynamic>? ?? const []);
+    final rawAudio = (json['audio_inputs'] as List<dynamic>? ?? const []);
     return ConfigSyncModel(
       version: (json['version'] as num?)?.toInt() ?? 1,
       defaultSensitivity:
           (json['default_sensitivity'] as num?)?.toDouble() ?? 1.4,
       naturalScroll: json['natural_scroll'] as bool? ?? true,
+      audioInputs: rawAudio.whereType<String>().toList(growable: false),
       groups: rawGroups
           .whereType<Map<String, dynamic>>()
           .map(ActionGroupModel.fromJson)

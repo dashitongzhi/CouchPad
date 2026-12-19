@@ -58,16 +58,17 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   static const int _twoTapMaxMs = 240;
   static const int _twoTapChordWindowMs = 120;
   static const double _twoTapMaxSpan = 200.0;
-  static const double _palmEdgeHorizontal = 16.0;
-  static const double _palmEdgeBottom = 14.0;
+  static const double _palmEdgeHorizontal = 10.0;
+  static const double _palmEdgeBottom = 12.0;
   static const double _oneMoveStartDist = 4.0;
   static const double _oneTapMaxDist = 9.0;
   static const double _twoTapMaxDist = 10.0;
   static const double _twoScrollStartDist = 5.0;
+  static const int _twoScrollGraceMs = 55;
   static const double _pinchThreshold = 34.0;
   static const int _doubleTapWindowMs = 260;
   static const double _dragStartDist = 5.0;
-  static const double _threeSwipeThreshold = 38.0;
+  static const double _threeSwipeThreshold = 30.0;
   static const double _fourSpreadThreshold = 32.0;
 
   final PointerAccelerator _accel = PointerAccelerator();
@@ -85,7 +86,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
 
   Timer? _flushTimer;
   Timer? _hudTimer;
+  Timer? _longPressDragTimer;
   String? _hudLabel;
+  static const int _longPressDragMs = 380;
 
   double _pendingMoveX = 0;
   double _pendingMoveY = 0;
@@ -122,7 +125,13 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   void dispose() {
     _flushTimer?.cancel();
     _hudTimer?.cancel();
+    _longPressDragTimer?.cancel();
     super.dispose();
+  }
+
+  void _cancelLongPressDrag() {
+    _longPressDragTimer?.cancel();
+    _longPressDragTimer = null;
   }
 
   void _showHud(String label) {
@@ -256,11 +265,27 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
           ? 9999
           : DateTime.now().difference(_lastSingleTapUpTime!).inMilliseconds;
       if (sinceLastTap <= _doubleTapWindowMs) {
+        _cancelLongPressDrag();
         _setMode(_PadMode.dragMaybe);
       } else {
         _setMode(_PadMode.oneFinger);
+        _cancelLongPressDrag();
+        _longPressDragTimer = Timer(
+          const Duration(milliseconds: _longPressDragMs),
+          () {
+            if (!mounted) return;
+            if (_pointers.length == 1 &&
+                _mode == _PadMode.oneFinger &&
+                _maxDistInCycle < _oneMoveStartDist) {
+              HapticFeedback.mediumImpact();
+              widget.onButton(MouseButtonKind.left, MouseButtonAction.down);
+              _setMode(_PadMode.dragging);
+            }
+          },
+        );
       }
     } else if (count == 2) {
+      _cancelLongPressDrag();
       final wasMovingOrDragging =
           _mode == _PadMode.oneMove || _mode == _PadMode.dragging;
       if (_mode == _PadMode.dragging) {
@@ -316,6 +341,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       switch (_mode) {
         case _PadMode.oneFinger:
           if (dist >= _oneMoveStartDist) {
+            _cancelLongPressDrag();
             _setMode(_PadMode.oneMove);
             _pendingMoveX += delta.dx;
             _pendingMoveY += delta.dy;
@@ -341,15 +367,49 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
         default:
           break;
       }
+    } else if (_mode == _PadMode.threeFinger || _mode == _PadMode.threeTriggered) {
+      // Once in 3-finger mode, keep tracking even if 1 finger lifts slightly early mid-swipe
+      if (_mode == _PadMode.threeFinger && count >= 2) {
+        _threeAccumX += delta.dx / count;
+        _threeAccumY += delta.dy / count;
+
+        if (_threeAccumY.abs() >= _threeSwipeThreshold ||
+            _threeAccumX.abs() >= _threeSwipeThreshold) {
+          _setMode(_PadMode.threeTriggered);
+          HapticFeedback.heavyImpact();
+          if (_threeAccumY.abs() >= _threeAccumX.abs()) {
+            if (_threeAccumY < 0) {
+              widget.onGestureAction('__gesture_mission_control');
+              _showHud('调度中心');
+            } else {
+              widget.onGestureAction('__gesture_app_expose');
+              _showHud('应用窗口');
+            }
+          } else {
+            if (_threeAccumX < 0) {
+              widget.onGestureAction('__gesture_space_right');
+              _showHud('下一桌面 →');
+            } else {
+              widget.onGestureAction('__gesture_space_left');
+              _showHud('← 上一桌面');
+            }
+          }
+        }
+      }
     } else if (count == 2) {
       final span = _currentTwoFingerSpan();
       final spanDelta = span - _initialPinchSpan;
+      final elapsedTwo =
+          DateTime.now().difference(_cycleStartTime).inMilliseconds;
 
       if (_mode == _PadMode.twoFinger) {
         if (spanDelta.abs() >= _pinchThreshold) {
           _setMode(_PadMode.twoPinch);
           _lastPinchStepSpan = _initialPinchSpan;
-        } else if (_maxDistInCycle >= _twoScrollStartDist) {
+        } else if ((elapsedTwo >= _twoScrollGraceMs &&
+                _maxDistInCycle >= _twoScrollStartDist) ||
+            _maxDistInCycle >= 14.0) {
+          // 55ms grace period prevents accidental scroll before the 3rd finger lands
           HapticFeedback.selectionClick();
           _setMode(_PadMode.twoScroll);
         }
@@ -371,32 +431,6 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       } else if (_mode == _PadMode.twoScroll) {
         _pendingScrollX += delta.dx * 0.5;
         _pendingScrollY += delta.dy * 0.5;
-      }
-    } else if (count == 3 && _mode == _PadMode.threeFinger) {
-      _threeAccumX += delta.dx / 3.0;
-      _threeAccumY += delta.dy / 3.0;
-
-      if (_threeAccumY.abs() >= _threeSwipeThreshold ||
-          _threeAccumX.abs() >= _threeSwipeThreshold) {
-        _setMode(_PadMode.threeTriggered);
-        HapticFeedback.heavyImpact();
-        if (_threeAccumY.abs() >= _threeAccumX.abs()) {
-          if (_threeAccumY < 0) {
-            widget.onGestureAction('__gesture_mission_control');
-            _showHud('调度中心');
-          } else {
-            widget.onGestureAction('__gesture_app_expose');
-            _showHud('应用窗口');
-          }
-        } else {
-          if (_threeAccumX < 0) {
-            widget.onGestureAction('__gesture_space_right');
-            _showHud('下一桌面 →');
-          } else {
-            widget.onGestureAction('__gesture_space_left');
-            _showHud('← 上一桌面');
-          }
-        }
       }
     } else if (count >= 4 && _mode == _PadMode.fourFinger) {
       final spreadDelta = _currentMultiSpread() - _initialFourSpread;
@@ -488,129 +522,234 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
     _maxFingersInCycle = 0;
     _maxDistInCycle = 0;
     _twoTapEligible = false;
+    _cancelLongPressDrag();
     _setMode(_PadMode.idle);
   }
 
   @override
   Widget build(BuildContext context) {
     final isDragging = _mode == _PadMode.dragging;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    const margin = 14.0;
+    // Symmetrical Apple concentric corner radius (all 4 corners = 55 - 14 = 41pt on modern iPhone)
+    final double cornerRadius = bottomInset >= 20 ? 41.0 : 20.0;
+    final squircleShape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(cornerRadius),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         _padSize = constraints.biggest;
         return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: _onPointerDown,
-      onPointerMove: _onPointerMove,
-      onPointerUp: _onPointerUpOrCancel,
-      onPointerCancel: _onPointerUpOrCancel,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        width: double.infinity,
-        height: double.infinity,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              CouchColors.trackpadGlassTop,
-              CouchColors.trackpadGlassBottom,
-            ],
-          ),
-          border: Border(
-            top: BorderSide(
-              color: isDragging
-                  ? CouchColors.orange.withValues(alpha: 0.85)
-                  : CouchColors.trackpadChamfer,
-              width: isDragging ? 1.5 : 1.0,
-            ),
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Diagonal glass sheen (Space Black 0.065 / Silver 0.42)
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: const Alignment(0.6, 0.8),
-                    colors: [
-                      Colors.white.withValues(alpha: CouchColors.glassSheenOpacity),
-                      Colors.transparent,
-                    ],
-                  ),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerUpOrCancel,
+          onPointerCancel: _onPointerUpOrCancel,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(margin, 0, margin, margin),
+            child: ClipPath(
+              clipper: ShapeBorderClipper(shape: squircleShape),
+              child: CustomPaint(
+                foregroundPainter: _MacTrackpadChamferPainter(
+                  shape: squircleShape,
+                  isSilver: CouchColors.current.brightness == Brightness.light,
+                  isDragging: isDragging,
+                  dragColor: CouchColors.orange,
                 ),
-              ),
-            ),
-            // Top recess shadow (Space Black 0.36 / Silver 0.16)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 20,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: CouchColors.glassRecessOpacity),
-                      Colors.transparent,
-                    ],
+                child: Container(
+                  width: double.infinity,
+                  height: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        CouchColors.trackpadGlassTop,
+                        CouchColors.trackpadGlassBottom,
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            ),
-            if (!widget.isConnected)
-              Center(
-                child: Text(
-                  '未连接电脑',
-                  style: TextStyle(
-                    color: CouchColors.textMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            // Transient macOS-style HUD pill on multi-finger gestures
-            Positioned(
-              top: 14,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: AnimatedOpacity(
-                  opacity: _hudLabel != null ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 150),
-                  child: _hudLabel == null
-                      ? const SizedBox.shrink()
-                      : Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 4),
+                  child: Stack(
+                    children: [
+                      // Sub-micron chemically etched Force Touch glass: zero fake grain, dual optical sheen
+                      Positioned.fill(
+                        child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: CouchColors.hudPillBg,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                                color: CouchColors.borderStrong),
-                          ),
-                          child: Text(
-                            _hudLabel!,
-                            style: TextStyle(
-                              color: CouchColors.textPrimary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.2,
+                            gradient: LinearGradient(
+                              begin: const Alignment(-0.84, -1.0),
+                              end: const Alignment(0.84, 1.0),
+                              stops: const [0.0, 0.38, 0.72, 1.0],
+                              colors: [
+                                Colors.white.withValues(
+                                    alpha: CouchColors.glassSheenOpacity),
+                                Colors.white.withValues(
+                                    alpha: CouchColors.current.brightness ==
+                                            Brightness.light
+                                        ? 0.08
+                                        : 0.018),
+                                Colors.transparent,
+                                Colors.transparent,
+                              ],
                             ),
                           ),
                         ),
+                      ),
+                      // Broad top-left velvet glass diffuse highlight
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: const Alignment(-0.64, -0.90),
+                              radius: 1.1,
+                              colors: [
+                                Colors.white.withValues(
+                                    alpha: CouchColors.current.brightness ==
+                                            Brightness.light
+                                        ? 0.10
+                                        : 0.03),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Subtle 6pt recessed top inner lip shadow
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 8,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(
+                                    alpha: CouchColors.glassRecessOpacity),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!widget.isConnected)
+                        Center(
+                          child: Text(
+                            '未连接电脑',
+                            style: TextStyle(
+                              color: CouchColors.textMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      // Transient macOS-style HUD pill on multi-finger gestures
+                      Positioned(
+                        top: 14,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: AnimatedOpacity(
+                            opacity: _hudLabel != null ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 150),
+                            child: _hudLabel == null
+                                ? const SizedBox.shrink()
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: CouchColors.hudPillBg,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                          color: CouchColors.borderStrong),
+                                    ),
+                                    child: Text(
+                                      _hudLabel!,
+                                      style: TextStyle(
+                                        color: CouchColors.textPrimary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.2,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
+  }
+}
+
+/// Paints the authentic MacBook CNC-milled Force Touch trackpad rim along an
+/// Apple-style continuous squircle path (concentric with the iPhone display corners).
+class _MacTrackpadChamferPainter extends CustomPainter {
+  final ShapeBorder shape;
+  final bool isSilver;
+  final bool isDragging;
+  final Color dragColor;
+
+  const _MacTrackpadChamferPainter({
+    required this.shape,
+    required this.isSilver,
+    required this.isDragging,
+    required this.dragColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(0.75);
+    final path = shape.getOuterPath(rect);
+
+    if (isDragging) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = dragColor.withValues(alpha: 0.85);
+      canvas.drawPath(path, paint);
+      return;
+    }
+
+    final gradient = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.50, 0.86, 1.0],
+      colors: isSilver
+          ? const [
+              Color(0x38000000), // 0.22 crisp micro CNC top lip on silver
+              Color(0x19000000), // 0.099 subtle milled side wall
+              Color(0x00FFFFFF), // clean transition
+              Color(0x66FFFFFF), // 0.40 refined bottom light-catching chamfer
+            ]
+          : const [
+              Color(0x52000000), // 0.32 subtle CNC top lip on space black
+              Color(0x25000000), // 0.144 dark anodized side wall
+              Color(0x00FFFFFF), // clean transition
+              Color(0x12FFFFFF), // 0.07 quiet specular bottom chamfer
+            ],
+    );
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..shader = gradient.createShader(rect);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MacTrackpadChamferPainter oldDelegate) {
+    return oldDelegate.isSilver != isSilver ||
+        oldDelegate.isDragging != isDragging ||
+        oldDelegate.shape != shape;
   }
 }

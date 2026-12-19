@@ -21,6 +21,12 @@ pub trait InputBackend: Send + Sync {
     fn send_hotkey(&self, keys: &[String]) -> Result<()>;
     fn send_media(&self, command: &str) -> Result<()>;
     fn send_text(&self, text: &str) -> Result<()>;
+    fn list_audio_inputs(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn set_audio_input(&self, _device_name: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Create the platform-native input backend.

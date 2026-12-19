@@ -156,11 +156,12 @@ impl ConfigSnapshot {
     }
 
     /// Build a sanitized payload for mobile UI rendering (never includes raw shell commands).
-    pub fn to_sync_payload(&self) -> ConfigSyncPayload {
+    pub fn to_sync_payload(&self, audio_inputs: Vec<String>) -> ConfigSyncPayload {
         ConfigSyncPayload {
             version: self.version,
             default_sensitivity: self.config.touchpad.default_sensitivity,
             natural_scroll: self.config.touchpad.natural_scroll,
+            audio_inputs,
             groups: self
                 .config
                 .groups

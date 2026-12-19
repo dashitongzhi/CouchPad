@@ -139,3 +139,9 @@ CouchPad/
 ├── docs/DESIGN.md               # Architecture & wire protocol specification
 └── AGENTS.md                    # Guide for AI Agents to manage desktop/config.yaml
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

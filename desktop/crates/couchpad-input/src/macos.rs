@@ -1,0 +1,635 @@
+use crate::{InputBackend, PermissionStatus};
+use anyhow::{bail, Result};
+use couchpad_protocol::{MouseButtonAction, MouseButtonKind};
+use std::ffi::c_void;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
+
+type CGEventRef = *mut c_void;
+type CGEventSourceRef = *mut c_void;
+type CGDirectDisplayID = u32;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+struct CGPoint {
+    x: f64,
+    y: f64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+struct CGSize {
+    width: f64,
+    height: f64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+struct CGRect {
+    origin: CGPoint,
+    size: CGSize,
+}
+
+// CGEventType constants
+const K_CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
+const K_CG_EVENT_LEFT_MOUSE_UP: u32 = 2;
+const K_CG_EVENT_RIGHT_MOUSE_DOWN: u32 = 3;
+const K_CG_EVENT_RIGHT_MOUSE_UP: u32 = 4;
+const K_CG_EVENT_MOUSE_MOVED: u32 = 5;
+const K_CG_EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
+const K_CG_EVENT_RIGHT_MOUSE_DRAGGED: u32 = 7;
+const K_CG_EVENT_FLAGS_CHANGED: u32 = 12;
+const K_CG_EVENT_OTHER_MOUSE_DOWN: u32 = 25;
+const K_CG_EVENT_OTHER_MOUSE_UP: u32 = 26;
+const K_CG_EVENT_OTHER_MOUSE_DRAGGED: u32 = 27;
+
+// CGMouseButton constants
+const K_CG_MOUSE_BUTTON_LEFT: u32 = 0;
+const K_CG_MOUSE_BUTTON_RIGHT: u32 = 1;
+const K_CG_MOUSE_BUTTON_CENTER: u32 = 2;
+
+// CGEventField constants
+const K_CG_MOUSE_EVENT_CLICK_STATE: u32 = 1;
+const K_CG_MOUSE_EVENT_DELTA_X: u32 = 4;
+const K_CG_MOUSE_EVENT_DELTA_Y: u32 = 5;
+
+// CGScrollEventUnit
+const K_CG_SCROLL_EVENT_UNIT_PIXEL: u32 = 0;
+
+// CGEventTapLocation
+const K_CG_HID_EVENT_TAP: u32 = 0;
+
+// CGEventFlags
+const K_CG_EVENT_FLAG_MASK_SHIFT: u64 = 0x0002_0000;
+const K_CG_EVENT_FLAG_MASK_CONTROL: u64 = 0x0004_0000;
+const K_CG_EVENT_FLAG_MASK_ALTERNATE: u64 = 0x0008_0000;
+const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
+const K_CG_EVENT_FLAG_MASK_NUMERIC_PAD: u64 = 0x0020_0000;
+const K_CG_EVENT_FLAG_MASK_SECONDARY_FN: u64 = 0x0080_0000;
+// Device-specific modifier masks (matching MicAirHotkey)
+const NX_DEVICE_LCTL_KEY_MASK: u64 = 0x0000_0001;
+const NX_DEVICE_LALT_KEY_MASK: u64 = 0x0000_0020;
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGEventCreate(source: CGEventSourceRef) -> CGEventRef;
+    fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
+    fn CGEventCreateMouseEvent(
+        source: CGEventSourceRef,
+        mouse_type: u32,
+        mouse_cursor_position: CGPoint,
+        mouse_button: u32,
+    ) -> CGEventRef;
+    fn CGEventCreateScrollWheelEvent2(
+        source: CGEventSourceRef,
+        units: u32,
+        wheel_count: u32,
+        wheel1: i32,
+        wheel2: i32,
+        wheel3: i32,
+    ) -> CGEventRef;
+    fn CGEventCreateKeyboardEvent(
+        source: CGEventSourceRef,
+        virtual_key: u16,
+        key_down: bool,
+    ) -> CGEventRef;
+    fn CGEventKeyboardSetUnicodeString(
+        event: CGEventRef,
+        string_length: usize,
+        unicode_string: *const u16,
+    );
+    fn CGEventSetType(event: CGEventRef, event_type: u32);
+    fn CGEventSetFlags(event: CGEventRef, flags: u64);
+    fn CGEventSetIntegerValueField(event: CGEventRef, field: u32, value: i64);
+    fn CGEventPost(tap: u32, event: CGEventRef);
+    fn CGGetActiveDisplayList(
+        max_displays: u32,
+        active_displays: *mut CGDirectDisplayID,
+        display_count: *mut u32,
+    ) -> i32;
+    fn CGDisplayBounds(display: CGDirectDisplayID) -> CGRect;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFRelease(cf: *const c_void);
+    fn CFStringGetCString(
+        the_string: *const c_void,
+        buffer: *mut libc::c_char,
+        buffer_size: isize,
+        encoding: u32,
+    ) -> bool;
+}
+
+#[link(name = "Carbon", kind = "framework")]
+extern "C" {
+    static kTISPropertyInputSourceID: *const c_void;
+    static kTISPropertyBundleID: *const c_void;
+    fn TISCopyCurrentKeyboardInputSource() -> *mut c_void;
+    fn TISGetInputSourceProperty(input_source: *mut c_void, property_key: *const c_void) -> *const c_void;
+}
+
+const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+fn cf_string_to_rust(cf_str: *const c_void) -> String {
+    if cf_str.is_null() {
+        return String::new();
+    }
+    let mut buf = [0i8; 512];
+    unsafe {
+        if CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, K_CF_STRING_ENCODING_UTF8) {
+            std::ffi::CStr::from_ptr(buf.as_ptr())
+                .to_string_lossy()
+                .into_owned()
+        } else {
+            String::new()
+        }
+    }
+}
+
+/// Detect active macOS input method via Carbon TIS (mirroring MicAirHotkey)
+/// and trigger its native voice-input hotkey.
+fn trigger_smart_voice_input() {
+    let combined = unsafe {
+        let src = TISCopyCurrentKeyboardInputSource();
+        if src.is_null() {
+            String::new()
+        } else {
+            let sid = cf_string_to_rust(TISGetInputSourceProperty(src, kTISPropertyInputSourceID));
+            let bid = cf_string_to_rust(TISGetInputSourceProperty(src, kTISPropertyBundleID));
+            CFRelease(src);
+            format!("{} {}", sid, bid).to_ascii_lowercase()
+        }
+    };
+
+    if combined.contains("wetype") {
+        // 微信输入法 -> Left Control (keycode 59)
+        post_modifier_tap(59, K_CG_EVENT_FLAG_MASK_CONTROL | NX_DEVICE_LCTL_KEY_MASK);
+    } else if combined.contains("chatterfly") {
+        // Chatterfly -> Left Option (keycode 58)
+        post_modifier_tap(58, K_CG_EVENT_FLAG_MASK_ALTERNATE | NX_DEVICE_LALT_KEY_MASK);
+    } else if combined.contains("com.apple.inputmethod.scim")
+        || combined.contains("com.apple.inputmethod.tcim")
+    {
+        // Apple 拼音 -> F5 Dictation (keycode 176)
+        unsafe {
+            let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 176, true);
+            if !down.is_null() {
+                CGEventPost(K_CG_HID_EVENT_TAP, down);
+                CFRelease(down);
+            }
+            thread::sleep(Duration::from_millis(24));
+            let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 176, false);
+            if !up.is_null() {
+                CGEventPost(K_CG_HID_EVENT_TAP, up);
+                CFRelease(up);
+            }
+        }
+    } else {
+        // 豆包输入法 (doubaoime) / 系统英文 ABC / 默认回退 -> Fn (keycode 63)
+        post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+    }
+}
+
+fn post_modifier_tap(keycode: u16, down_flags: u64) {
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), keycode, true);
+        if !down.is_null() {
+            CGEventSetType(down, K_CG_EVENT_FLAGS_CHANGED);
+            CGEventSetFlags(down, down_flags);
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+            CFRelease(down);
+        }
+        thread::sleep(Duration::from_millis(35));
+        let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), keycode, false);
+        if !up.is_null() {
+            CGEventSetType(up, K_CG_EVENT_FLAGS_CHANGED);
+            CGEventSetFlags(up, 0);
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(up);
+        }
+    }
+}
+
+pub struct MacInputBackend {
+    left_down: AtomicBool,
+    right_down: AtomicBool,
+    middle_down: AtomicBool,
+}
+
+impl MacInputBackend {
+    pub fn new() -> Self {
+        Self {
+            left_down: AtomicBool::new(false),
+            right_down: AtomicBool::new(false),
+            middle_down: AtomicBool::new(false),
+        }
+    }
+
+    fn current_cursor_location() -> CGPoint {
+        unsafe {
+            let ev = CGEventCreate(std::ptr::null_mut());
+            if ev.is_null() {
+                return CGPoint { x: 0.0, y: 0.0 };
+            }
+            let pt = CGEventGetLocation(ev);
+            CFRelease(ev);
+            pt
+        }
+    }
+
+    /// Clamp target point to the union bounding box of all active displays.
+    fn clamp_to_displays(x: f64, y: f64) -> CGPoint {
+        unsafe {
+            let mut displays = [0u32; 16];
+            let mut count: u32 = 0;
+            if CGGetActiveDisplayList(16, displays.as_mut_ptr(), &mut count) != 0 || count == 0 {
+                return CGPoint {
+                    x: x.max(0.0),
+                    y: y.max(0.0),
+                };
+            }
+            let mut min_x = f64::INFINITY;
+            let mut min_y = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            let mut max_y = f64::NEG_INFINITY;
+            for &id in &displays[..count as usize] {
+                let b = CGDisplayBounds(id);
+                min_x = min_x.min(b.origin.x);
+                min_y = min_y.min(b.origin.y);
+                max_x = max_x.max(b.origin.x + b.size.width - 1.0);
+                max_y = max_y.max(b.origin.y + b.size.height - 1.0);
+            }
+            CGPoint {
+                x: x.clamp(min_x, max_x),
+                y: y.clamp(min_y, max_y),
+            }
+        }
+    }
+
+    fn post_mouse_event(
+        event_type: u32,
+        point: CGPoint,
+        button: u32,
+        delta: Option<(i64, i64)>,
+        click_state: Option<i64>,
+    ) {
+        unsafe {
+            let ev = CGEventCreateMouseEvent(std::ptr::null_mut(), event_type, point, button);
+            if ev.is_null() {
+                return;
+            }
+            if let Some((dx, dy)) = delta {
+                CGEventSetIntegerValueField(ev, K_CG_MOUSE_EVENT_DELTA_X, dx);
+                CGEventSetIntegerValueField(ev, K_CG_MOUSE_EVENT_DELTA_Y, dy);
+            }
+            if let Some(cs) = click_state {
+                CGEventSetIntegerValueField(ev, K_CG_MOUSE_EVENT_CLICK_STATE, cs);
+            }
+            CGEventPost(K_CG_HID_EVENT_TAP, ev);
+            CFRelease(ev);
+        }
+    }
+}
+
+impl InputBackend for MacInputBackend {
+    fn check_permissions(&self) -> PermissionStatus {
+        let trusted = unsafe { AXIsProcessTrusted() };
+        if trusted {
+            PermissionStatus {
+                granted: true,
+                guidance: None,
+            }
+        } else {
+            PermissionStatus {
+                granted: false,
+                guidance: Some(
+                    "macOS 尚未授予「辅助功能 (Accessibility)」权限，鼠标和快捷键注入将被系统拦截。\n\
+                     请前往：系统设置 → 隐私与安全性 → 辅助功能，勾选当前终端（或 couchpad-daemon）。\n\
+                     快捷打开命令：open \"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility\""
+                        .to_string(),
+                ),
+            }
+        }
+    }
+
+    fn mouse_move(&self, dx: i16, dy: i16) -> Result<()> {
+        if dx == 0 && dy == 0 {
+            return Ok(());
+        }
+        let cur = Self::current_cursor_location();
+        let next = Self::clamp_to_displays(cur.x + dx as f64, cur.y + dy as f64);
+
+        let (event_type, button) = if self.left_down.load(Ordering::Relaxed) {
+            (K_CG_EVENT_LEFT_MOUSE_DRAGGED, K_CG_MOUSE_BUTTON_LEFT)
+        } else if self.right_down.load(Ordering::Relaxed) {
+            (K_CG_EVENT_RIGHT_MOUSE_DRAGGED, K_CG_MOUSE_BUTTON_RIGHT)
+        } else if self.middle_down.load(Ordering::Relaxed) {
+            (K_CG_EVENT_OTHER_MOUSE_DRAGGED, K_CG_MOUSE_BUTTON_CENTER)
+        } else {
+            (K_CG_EVENT_MOUSE_MOVED, K_CG_MOUSE_BUTTON_LEFT)
+        };
+
+        Self::post_mouse_event(
+            event_type,
+            next,
+            button,
+            Some((dx as i64, dy as i64)),
+            None,
+        );
+        Ok(())
+    }
+
+    fn mouse_button(&self, button: MouseButtonKind, action: MouseButtonAction) -> Result<()> {
+        let pos = Self::current_cursor_location();
+        let (down_type, up_type, cg_btn, flag) = match button {
+            MouseButtonKind::Left => (
+                K_CG_EVENT_LEFT_MOUSE_DOWN,
+                K_CG_EVENT_LEFT_MOUSE_UP,
+                K_CG_MOUSE_BUTTON_LEFT,
+                &self.left_down,
+            ),
+            MouseButtonKind::Right => (
+                K_CG_EVENT_RIGHT_MOUSE_DOWN,
+                K_CG_EVENT_RIGHT_MOUSE_UP,
+                K_CG_MOUSE_BUTTON_RIGHT,
+                &self.right_down,
+            ),
+            MouseButtonKind::Middle => (
+                K_CG_EVENT_OTHER_MOUSE_DOWN,
+                K_CG_EVENT_OTHER_MOUSE_UP,
+                K_CG_MOUSE_BUTTON_CENTER,
+                &self.middle_down,
+            ),
+        };
+
+        match action {
+            MouseButtonAction::Down => {
+                flag.store(true, Ordering::Relaxed);
+                Self::post_mouse_event(down_type, pos, cg_btn, None, Some(1));
+            }
+            MouseButtonAction::Up => {
+                flag.store(false, Ordering::Relaxed);
+                Self::post_mouse_event(up_type, pos, cg_btn, None, Some(1));
+            }
+            MouseButtonAction::Click => {
+                Self::post_mouse_event(down_type, pos, cg_btn, None, Some(1));
+                thread::sleep(Duration::from_millis(12));
+                Self::post_mouse_event(up_type, pos, cg_btn, None, Some(1));
+                flag.store(false, Ordering::Relaxed);
+            }
+            MouseButtonAction::DoubleClick => {
+                Self::post_mouse_event(down_type, pos, cg_btn, None, Some(1));
+                thread::sleep(Duration::from_millis(10));
+                Self::post_mouse_event(up_type, pos, cg_btn, None, Some(1));
+                thread::sleep(Duration::from_millis(30));
+                Self::post_mouse_event(down_type, pos, cg_btn, None, Some(2));
+                thread::sleep(Duration::from_millis(10));
+                Self::post_mouse_event(up_type, pos, cg_btn, None, Some(2));
+                flag.store(false, Ordering::Relaxed);
+            }
+        }
+        Ok(())
+    }
+
+    fn mouse_scroll(&self, dx: i16, dy: i16) -> Result<()> {
+        if dx == 0 && dy == 0 {
+            return Ok(());
+        }
+        unsafe {
+            let ev = CGEventCreateScrollWheelEvent2(
+                std::ptr::null_mut(),
+                K_CG_SCROLL_EVENT_UNIT_PIXEL,
+                2,
+                dy as i32,
+                dx as i32,
+                0,
+            );
+            if !ev.is_null() {
+                CGEventPost(K_CG_HID_EVENT_TAP, ev);
+                CFRelease(ev);
+            }
+        }
+        Ok(())
+    }
+
+    fn send_hotkey(&self, keys: &[String]) -> Result<()> {
+        if keys.is_empty() {
+            bail!("empty hotkey list");
+        }
+        let mut flags: u64 = 0;
+        let mut main_key: Option<u16> = None;
+
+        for raw in keys {
+            let k = raw.trim().to_ascii_lowercase();
+            match k.as_str() {
+                "cmd" | "command" | "meta" | "super" | "mod" => {
+                    flags |= K_CG_EVENT_FLAG_MASK_COMMAND;
+                }
+                "ctrl" | "control" => {
+                    flags |= K_CG_EVENT_FLAG_MASK_CONTROL;
+                }
+                "alt" | "option" | "opt" => {
+                    flags |= K_CG_EVENT_FLAG_MASK_ALTERNATE;
+                }
+                "shift" => {
+                    flags |= K_CG_EVENT_FLAG_MASK_SHIFT;
+                }
+                other => {
+                    main_key = Some(
+                        mac_virtual_keycode(other)
+                            .ok_or_else(|| anyhow::anyhow!("unsupported macOS key: {}", other))?,
+                    );
+                }
+            }
+        }
+
+        let keycode = main_key.ok_or_else(|| anyhow::anyhow!("hotkey missing non-modifier key"))?;
+        // macOS WindowServer requires Fn + NumericPad flags on arrow keys for Mission Control / Spaces
+        if matches!(keycode, 0x7b | 0x7c | 0x7d | 0x7e) {
+            flags |= K_CG_EVENT_FLAG_MASK_NUMERIC_PAD | K_CG_EVENT_FLAG_MASK_SECONDARY_FN;
+        }
+        unsafe {
+            let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), keycode, true);
+            if !down.is_null() {
+                CGEventSetFlags(down, flags);
+                CGEventPost(K_CG_HID_EVENT_TAP, down);
+                CFRelease(down);
+            }
+            thread::sleep(Duration::from_millis(12));
+            let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), keycode, false);
+            if !up.is_null() {
+                CGEventSetFlags(up, flags);
+                CGEventPost(K_CG_HID_EVENT_TAP, up);
+                CFRelease(up);
+            }
+        }
+        Ok(())
+    }
+
+    fn send_media(&self, command: &str) -> Result<()> {
+        match command.trim().to_ascii_lowercase().as_str() {
+            "volume_up" => {
+                Command::new("osascript")
+                    .args([
+                        "-e",
+                        "set volume output volume ((output volume of (get volume settings)) + 6)",
+                    ])
+                    .spawn()?;
+            }
+            "volume_down" => {
+                Command::new("osascript")
+                    .args([
+                        "-e",
+                        "set volume output volume ((output volume of (get volume settings)) - 6)",
+                    ])
+                    .spawn()?;
+            }
+            "mute" => {
+                Command::new("osascript")
+                    .args([
+                        "-e",
+                        "set volume output muted (not (output muted of (get volume settings)))",
+                    ])
+                    .spawn()?;
+            }
+            "play_pause" => {
+                // F8 / media play-pause fallback: send space or Apple Music/Spotify/System media key via osascript
+                // Using Swift-free media key or key code 16 (System Defined) is tricky; try MediaRemote/AppleScript fallback
+                Command::new("osascript")
+                    .args([
+                        "-e",
+                        "tell application \"System Events\" to key code 49",
+                    ])
+                    .spawn()?;
+            }
+            "lock_screen" => {
+                // Ctrl + Cmd + Q locks screen on macOS without requiring private frameworks
+                self.send_hotkey(&["ctrl".into(), "cmd".into(), "q".into()])?;
+            }
+            "mission_control" => {
+                Command::new("open")
+                    .args(["-a", "Mission Control"])
+                    .spawn()?;
+            }
+            "app_expose" => {
+                Command::new("open")
+                    .args(["-a", "Mission Control", "--args", "2"])
+                    .spawn()?;
+            }
+            "show_desktop" => {
+                Command::new("open")
+                    .args(["-a", "Mission Control", "--args", "1"])
+                    .spawn()?;
+            }
+            "voice_input" => {
+                trigger_smart_voice_input();
+            }
+            other => bail!("unsupported media command: {}", other),
+        }
+        Ok(())
+    }
+
+    fn send_text(&self, text: &str) -> Result<()> {
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        if utf16.is_empty() {
+            return Ok(());
+        }
+        unsafe {
+            let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, true);
+            if !down.is_null() {
+                CGEventKeyboardSetUnicodeString(down, utf16.len(), utf16.as_ptr());
+                CGEventPost(K_CG_HID_EVENT_TAP, down);
+                CFRelease(down);
+            }
+            let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, false);
+            if !up.is_null() {
+                CGEventKeyboardSetUnicodeString(up, utf16.len(), utf16.as_ptr());
+                CGEventPost(K_CG_HID_EVENT_TAP, up);
+                CFRelease(up);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn mac_virtual_keycode(key: &str) -> Option<u16> {
+    Some(match key {
+        "a" => 0x00,
+        "s" => 0x01,
+        "d" => 0x02,
+        "f" => 0x03,
+        "h" => 0x04,
+        "g" => 0x05,
+        "z" => 0x06,
+        "x" => 0x07,
+        "c" => 0x08,
+        "v" => 0x09,
+        "b" => 0x0b,
+        "q" => 0x0c,
+        "w" => 0x0d,
+        "e" => 0x0e,
+        "r" => 0x0f,
+        "y" => 0x10,
+        "t" => 0x11,
+        "1" => 0x12,
+        "2" => 0x13,
+        "3" => 0x14,
+        "4" => 0x15,
+        "6" => 0x16,
+        "5" => 0x17,
+        "=" | "equal" => 0x18,
+        "9" => 0x19,
+        "7" => 0x1a,
+        "-" | "minus" => 0x1b,
+        "8" => 0x1c,
+        "0" => 0x1d,
+        "]" | "rightbracket" => 0x1e,
+        "o" => 0x1f,
+        "u" => 0x20,
+        "[" | "leftbracket" => 0x21,
+        "i" => 0x22,
+        "p" => 0x23,
+        "return" | "enter" => 0x24,
+        "l" => 0x25,
+        "j" => 0x26,
+        "'" | "quote" => 0x27,
+        "k" => 0x28,
+        ";" | "semicolon" => 0x29,
+        "\\" | "backslash" => 0x2a,
+        "," | "comma" => 0x2b,
+        "/" | "slash" => 0x2c,
+        "n" => 0x2d,
+        "m" => 0x2e,
+        "." | "period" => 0x2f,
+        "tab" => 0x30,
+        "space" => 0x31,
+        "`" | "grave" => 0x32,
+        "backspace" | "delete" => 0x33,
+        "esc" | "escape" => 0x35,
+        "f1" => 0x7a,
+        "f2" => 0x78,
+        "f3" => 0x63,
+        "f4" => 0x76,
+        "f5" => 0x60,
+        "f6" => 0x61,
+        "f7" => 0x62,
+        "f8" => 0x64,
+        "f9" => 0x65,
+        "f10" => 0x6d,
+        "f11" => 0x67,
+        "f12" => 0x6f,
+        "left" => 0x7b,
+        "right" => 0x7c,
+        "down" => 0x7d,
+        "up" => 0x7e,
+        _ => return None,
+    })
+}

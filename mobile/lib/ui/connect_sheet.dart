@@ -1,0 +1,565 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart' as lc;
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../app/state.dart';
+import '../app/theme.dart';
+import '../protocol/models.dart';
+import '../transport/couchpad_client.dart';
+
+class ConnectSheet extends StatefulWidget {
+  final CouchPadController controller;
+
+  const ConnectSheet({super.key, required this.controller});
+
+  @override
+  State<ConnectSheet> createState() => _ConnectSheetState();
+}
+
+class _ConnectSheetState extends State<ConnectSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _hostCtrl;
+  late final TextEditingController _lanPortCtrl;
+  late final TextEditingController _usbPortCtrl;
+  late final TextEditingController _tokenCtrl;
+  late ConnectionMode _mode;
+  late String _targetOs;
+  late double _sensitivity;
+  late bool _naturalScroll;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.controller;
+    _nameCtrl = TextEditingController(text: c.hostName);
+    _hostCtrl = TextEditingController(text: c.host);
+    _lanPortCtrl = TextEditingController(text: c.lanPort.toString());
+    _usbPortCtrl = TextEditingController(text: c.usbPort.toString());
+    _tokenCtrl = TextEditingController(text: c.token);
+    _mode = c.mode;
+    _targetOs = c.targetOs;
+    _sensitivity = c.sensitivity;
+    _naturalScroll = c.naturalScroll;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _hostCtrl.dispose();
+    _lanPortCtrl.dispose();
+    _usbPortCtrl.dispose();
+    _tokenCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scanQr() async {
+    final result = await Navigator.of(context).push<PairingInfo>(
+      MaterialPageRoute(builder: (_) => const _QrScannerPage()),
+    );
+    if (result != null && mounted) {
+      if (result.name.isNotEmpty) {
+        _nameCtrl.text = result.name.replaceAll('.local', '');
+      }
+      _hostCtrl.text = result.host;
+      _lanPortCtrl.text = result.port.toString();
+      _usbPortCtrl.text = result.usbPort.toString();
+      _tokenCtrl.text = result.token;
+      await widget.controller.applyPairing(result);
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _save() async {
+    final lanPort = int.tryParse(_lanPortCtrl.text.trim()) ?? 19420;
+    final usbPort = int.tryParse(_usbPortCtrl.text.trim()) ?? 19421;
+    await widget.controller.setTargetOs(_targetOs);
+    await widget.controller.updateTouchpadSettings(
+      sensitivity: _sensitivity,
+      naturalScroll: _naturalScroll,
+    );
+    await widget.controller.updateConnectionSettings(
+      customName: _nameCtrl.text.trim(),
+      host: _hostCtrl.text.trim(),
+      lanPort: lanPort,
+      usbPort: usbPort,
+      token: _tokenCtrl.text.trim(),
+      mode: _mode,
+    );
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final saved = widget.controller.savedDevices;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.88,
+      ),
+      decoration: BoxDecoration(
+        color: CouchColors.bgPanel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        border: Border(top: BorderSide(color: CouchColors.borderStrong)),
+      ),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 22 + bottomInset),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: CouchColors.borderStrong,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Text(
+                  '设备与触控板',
+                  style: TextStyle(
+                    color: CouchColors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                ShadButton.secondary(
+                  size: ShadButtonSize.sm,
+                  onPressed: _scanQr,
+                  leading: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(lc.LucideIcons.qrCode,
+                        size: 14, color: CouchColors.appleBlue),
+                  ),
+                  child: const Text('扫码配对新电脑'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            // Hardware finish switcher (Space Black vs Classic Silver MacBook Pro)
+            _sectionTitle('Mac 机身外观'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _finishChip(
+                  CouchFinish.spaceBlack,
+                  '深空黑',
+                  const Color(0xFF1E1E24),
+                  const Color(0xFF35353E),
+                ),
+                const SizedBox(width: 8),
+                _finishChip(
+                  CouchFinish.silver,
+                  '经典银',
+                  const Color(0xFFE3E4E5),
+                  const Color(0xFF2C2C2E),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            // OS selection (macOS active, Windows reserved)
+            _sectionTitle('目标电脑系统'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _osChip('macos', '⌘ macOS', enabled: true),
+                const SizedBox(width: 8),
+                _osChip('windows', '⊞ Windows (即将适配)', enabled: false),
+              ],
+            ),
+            if (saved.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _sectionTitle('已记住的电脑（插线或同网自动直连）'),
+              const SizedBox(height: 8),
+              ...saved.map((d) {
+                final isCurrent = d.token == widget.controller.token;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? CouchColors.appleBlue.withValues(alpha: 0.12)
+                        : CouchColors.bgCanvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isCurrent
+                          ? CouchColors.appleBlue.withValues(alpha: 0.55)
+                          : CouchColors.borderSubtle,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(lc.LucideIcons.laptop,
+                          size: 16, color: CouchColors.textPrimary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () async {
+                            await widget.controller.selectSavedDevice(d);
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                          behavior: HitTestBehavior.opaque,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                d.name.isEmpty ? 'MacBook' : d.name,
+                                style: TextStyle(
+                                  color: CouchColors.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${d.host}:${d.port} · USB ${d.usbPort}',
+                                style: TextStyle(
+                                  color: CouchColors.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (isCurrent)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Icon(lc.LucideIcons.check,
+                              size: 15, color: CouchColors.appleBlue),
+                        ),
+                      IconButton(
+                        onPressed: () async {
+                          await widget.controller.removeSavedDevice(d.token);
+                          if (mounted) setState(() {});
+                        },
+                        padding: EdgeInsets.zero,
+                        constraints:
+                            const BoxConstraints.tightFor(width: 28, height: 28),
+                        icon: Icon(lc.LucideIcons.trash2,
+                            size: 14, color: CouchColors.textMuted),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+            const SizedBox(height: 12),
+            _sectionTitle('连接通道'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _modeChip(ConnectionMode.auto, '自动 (USB+LAN)'),
+                const SizedBox(width: 8),
+                _modeChip(ConnectionMode.usbOnly, '仅 USB'),
+                const SizedBox(width: 8),
+                _modeChip(ConnectionMode.lanOnly, '仅 LAN'),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _labeledInput(_nameCtrl, '电脑自定义名称', '例如：我的 MacBook Pro'),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _labeledInput(_hostCtrl, '电脑 IP', '192.168.0.102'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 1,
+                  child: _labeledInput(_lanPortCtrl, 'LAN 端口', '19420',
+                      isNumber: true),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _labeledInput(_tokenCtrl, '配对 Token', '扫码一次自动记住'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 1,
+                  child: _labeledInput(_usbPortCtrl, 'USB 端口', '19421',
+                      isNumber: true),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _sectionTitle('触控板手感'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text('灵敏度',
+                    style: TextStyle(
+                        color: CouchColors.textSecondary, fontSize: 13)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ShadSlider(
+                    initialValue: _sensitivity,
+                    min: 0.6,
+                    max: 3.0,
+                    onChanged: (v) => setState(() => _sensitivity = v),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    '${_sensitivity.toStringAsFixed(1)}x',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: CouchColors.textPrimary,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text('Mac 自然滚动方向',
+                    style: TextStyle(
+                        color: CouchColors.textSecondary, fontSize: 13)),
+                const Spacer(),
+                ShadSwitch(
+                  value: _naturalScroll,
+                  onChanged: (v) => setState(() => _naturalScroll = v),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            ShadButton(
+              onPressed: _save,
+              width: double.infinity,
+              child: const Text('保存并连接'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _finishChip(
+    CouchFinish finish,
+    String label,
+    Color bodyColor,
+    Color keyColor,
+  ) {
+    final active = widget.controller.finish == finish;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () async {
+          await widget.controller.setFinish(finish);
+          if (mounted) setState(() {});
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: active
+                ? CouchColors.appleBlue.withValues(alpha: 0.14)
+                : CouchColors.bgCanvas.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? CouchColors.appleBlue.withValues(alpha: 0.75)
+                  : CouchColors.borderSubtle,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [bodyColor, keyColor],
+                  ),
+                  border: Border.all(color: CouchColors.borderStrong, width: 0.8),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: active ? CouchColors.appleBlue : CouchColors.textPrimary,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _osChip(String osKey, String text, {required bool enabled}) {
+    final active = _targetOs == osKey;
+    return Expanded(
+      child: GestureDetector(
+        onTap: enabled ? () => setState(() => _targetOs = osKey) : null,
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.42,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active
+                  ? CouchColors.appleBlue.withValues(alpha: 0.16)
+                  : CouchColors.bgCanvas,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: active
+                    ? CouchColors.appleBlue.withValues(alpha: 0.7)
+                    : CouchColors.borderSubtle,
+              ),
+            ),
+            child: Text(
+              text,
+              style: TextStyle(
+                color:
+                    active ? CouchColors.appleBlue : CouchColors.textSecondary,
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _modeChip(ConnectionMode m, String text) {
+    final active = _mode == m;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _mode = m),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active
+                ? CouchColors.appleBlue.withValues(alpha: 0.16)
+                : CouchColors.bgCanvas,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: active
+                  ? CouchColors.appleBlue.withValues(alpha: 0.7)
+                  : CouchColors.borderSubtle,
+            ),
+          ),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: active ? CouchColors.appleBlue : CouchColors.textSecondary,
+              fontSize: 11.5,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: CouchColors.textMuted,
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.3,
+      ),
+    );
+  }
+
+  Widget _labeledInput(
+    TextEditingController ctrl,
+    String label,
+    String hint, {
+    bool isNumber = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+              color: CouchColors.textSecondary,
+              fontSize: 11,
+              fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: 5),
+        ShadInput(
+          controller: ctrl,
+          placeholder: Text(hint),
+          keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+        ),
+      ],
+    );
+  }
+}
+
+class _QrScannerPage extends StatefulWidget {
+  const _QrScannerPage();
+
+  @override
+  State<_QrScannerPage> createState() => _QrScannerPageState();
+}
+
+class _QrScannerPageState extends State<_QrScannerPage> {
+  bool _handled = false;
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        final info = PairingInfo.fromJson(map);
+        if (info.token.isNotEmpty) {
+          _handled = true;
+          Navigator.of(context).pop(info);
+          return;
+        }
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: CouchColors.textPrimary,
+        title: const Text('扫描电脑端配对二维码', style: TextStyle(fontSize: 15)),
+      ),
+      body: MobileScanner(onDetect: _onDetect),
+    );
+  }
+}

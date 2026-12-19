@@ -1,0 +1,213 @@
+server:
+  # 自定义电脑显示名称（留空则自动使用本机 hostname）
+  name: ""
+  lan_port: 19420
+  usb_mobile_port: 19421
+  enable_mdns: true
+  enable_usbmux: true
+
+auth:
+  # 留空时首次启动自动生成 64 位随机十六进制 Token 并回写到 config.yaml
+  token: ""
+
+touchpad:
+  default_sensitivity: 1.4
+  natural_scroll: true
+
+groups:
+  - id: ai
+    name: AI 与语音
+    items:
+      - id: voice_input
+        label: 语音输入
+        icon: mic
+        accent: orange
+        action:
+          type: media
+          command: voice_input
+
+      - id: kettu_voice
+        label: 语音切会话
+        icon: search
+        accent: orange
+        action:
+          type: shell
+          macos: "/Users/kral/.local/bin/kettu-voice"
+
+      - id: kettu_prev
+        label: 上一会话
+        icon: arrow-left
+        accent: slate
+        action:
+          type: hotkey
+          keys: ["mod", "shift", "["]
+
+      - id: kettu_next
+        label: 下一会话
+        icon: arrow-right
+        accent: slate
+        action:
+          type: hotkey
+          keys: ["mod", "shift", "]"]
+
+      - id: kettu_new
+        label: 新建会话
+        icon: zap
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "n"]
+
+      - id: kettu_focus
+        label: 聚焦输入框
+        icon: code
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "l"]
+
+      - id: kettu_term
+        label: 开关终端
+        icon: terminal
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["ctrl", "`"]
+
+  - id: dev
+    name: 开发常用
+    items:
+      - id: switch_app
+        label: 切应用
+        icon: layers
+        accent: amber
+        action:
+          type: hotkey
+          keys: ["mod", "tab"]
+
+      - id: copy
+        label: 复制
+        icon: copy
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "c"]
+
+      - id: paste
+        label: 粘贴
+        icon: clipboard
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "v"]
+
+      - id: undo
+        label: 撤销
+        icon: refresh
+        accent: slate
+        action:
+          type: hotkey
+          keys: ["mod", "z"]
+
+      - id: close_tab
+        label: 关标签
+        icon: x
+        accent: rose
+        action:
+          type: hotkey
+          keys: ["mod", "w"]
+
+      - id: screenshot
+        label: 区域截屏
+        icon: folder
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["mod", "shift", "4"]
+
+      - id: spotlight
+        label: 聚焦搜索
+        icon: search
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "space"]
+
+      - id: open_terminal
+        label: 打开终端
+        icon: terminal
+        accent: violet
+        action:
+          type: shell
+          macos: "open -a Terminal ~/project"
+          windows: "wt -d %USERPROFILE%\\project"
+
+  - id: web
+    name: 常用网页
+    items:
+      - id: open_github
+        label: GitHub
+        icon: github
+        accent: cyan
+        action:
+          type: open_url
+          url: "https://github.com"
+
+      - id: open_localhost
+        label: Local 3000
+        icon: globe
+        accent: emerald
+        action:
+          type: open_url
+          url: "http://localhost:3000"
+
+      - id: open_docs
+        label: Flutter 文档
+        icon: book-open
+        accent: sky
+        action:
+          type: open_url
+          url: "https://docs.flutter.dev"
+
+  - id: media
+    name: 系统媒体
+    items:
+      - id: play_pause
+        label: 播放/暂停
+        icon: play
+        accent: cyan
+        action:
+          type: media
+          command: play_pause
+
+      - id: vol_up
+        label: 音量 +
+        icon: volume-2
+        accent: slate
+        action:
+          type: media
+          command: volume_up
+
+      - id: vol_down
+        label: 音量 -
+        icon: volume-1
+        accent: slate
+        action:
+          type: media
+          command: volume_down
+
+      - id: mute
+        label: 静音
+        icon: volume-x
+        accent: slate
+        action:
+          type: media
+          command: mute
+
+      - id: lock_screen
+        label: 锁屏
+        icon: lock
+        accent: rose
+        action:
+          type: media
+          command: lock_screen

@@ -1,0 +1,383 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../protocol/models.dart';
+import '../transport/couchpad_client.dart';
+import '../utils/bento_grid.dart';
+import 'theme.dart';
+
+class CouchPadController extends ChangeNotifier {
+  static const _kHost = 'cp_host';
+  static const _kLanPort = 'cp_lan_port';
+  static const _kUsbPort = 'cp_usb_port';
+  static const _kToken = 'cp_token';
+  static const _kHostName = 'cp_host_name';
+  static const _kTargetOs = 'cp_target_os';
+  static const _kMode = 'cp_mode';
+  static const _kSensitivity = 'cp_sensitivity';
+  static const _kNaturalScroll = 'cp_natural_scroll';
+  static const _kDeckSplitRatio = 'cp_deck_split_ratio';
+  static const _kFinish = 'cp_finish_v1';
+  static const _kDeckTiles = 'cp_deck_tiles_v1';
+  static const _kSavedDevices = 'cp_saved_devices_v1';
+
+  late final CouchPadClient _client;
+
+  String host = '';
+  int lanPort = 19420;
+  int usbPort = 19421;
+  String token = '';
+  String hostName = 'MacBook';
+  String targetOs = 'macos'; // macos (active) | windows (reserved)
+  ConnectionMode mode = ConnectionMode.auto;
+
+  double sensitivity = 1.4;
+  bool naturalScroll = true;
+  double deckSplitRatio = 0.54; // 0.30..0.72 draggable split between keyboard & trackpad
+  CouchFinish finish = CouchFinish.spaceBlack;
+
+  ConnectionStatus status = ConnectionStatus.disconnected;
+  String activeChannel = '';
+  String statusDetail = '未配对';
+  int? rttMs;
+
+  List<ActionGroupModel> groups = const [];
+  List<DeckTile> deckTiles = const [];
+  List<PairingInfo> savedDevices = const [];
+
+  String? lastToastMessage;
+  bool lastToastIsError = false;
+  int toastSeq = 0;
+
+  CouchPadController() {
+    _client = CouchPadClient(
+      onStatusChanged: (s, ch, detail) {
+        status = s;
+        activeChannel = ch;
+        statusDetail = detail ?? '';
+        if (s != ConnectionStatus.connected) {
+          rttMs = null;
+        }
+        notifyListeners();
+      },
+      onConfigSync: (cfg) {
+        groups = cfg.groups;
+        deckTiles = BentoGridEngine.reconcile(
+          deckTiles,
+          allActions.map((a) => a.id).toList(growable: false),
+        );
+        notifyListeners();
+      },
+      onRttUpdated: (rtt) {
+        rttMs = rtt;
+        notifyListeners();
+      },
+      onActionResult: (ok, msg) {
+        if (!ok && msg.isNotEmpty) {
+          _emitToast(msg, isError: true);
+        }
+      },
+      onHostIdentified: (detectedHost, detectedOs) {
+        // Only fill hostName automatically if the user has not set a custom name
+        if (hostName.trim().isEmpty || hostName == 'MacBook') {
+          hostName = detectedHost.replaceAll('.local', '');
+        }
+        if (detectedOs.isNotEmpty) {
+          targetOs = detectedOs;
+        }
+        _upsertCurrentDevice();
+        notifyListeners();
+      },
+    );
+  }
+
+  bool get isConnected => status == ConnectionStatus.connected;
+  bool get isMac => targetOs.toLowerCase().contains('mac');
+
+  List<ActionItemModel> get allActions =>
+      groups.expand((g) => g.items).toList(growable: false);
+
+  Map<String, ActionItemModel> get actionById =>
+      {for (final a in allActions) a.id: a};
+
+  Future<void> updateDeckTiles(List<DeckTile> nextTiles) async {
+    deckTiles = List<DeckTile>.unmodifiable(nextTiles);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kDeckTiles,
+      jsonEncode(deckTiles.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<bool> addTileToDeck(String actionId) async {
+    if (deckTiles.any((t) => t.actionId == actionId)) return false;
+    final slot = BentoGridEngine.findFirstFreeSlot(deckTiles, w: 1, h: 1);
+    if (slot == null) {
+      _emitToast('4×3 格子已满（最多 12 格），请先缩小或移除其他键帽', isError: true);
+      return false;
+    }
+    final next = [
+      ...deckTiles,
+      DeckTile(actionId: actionId, x: slot.$1, y: slot.$2, w: 1, h: 1),
+    ];
+    await updateDeckTiles(next);
+    return true;
+  }
+
+  Future<void> removeTileFromDeck(String actionId) async {
+    final next =
+        deckTiles.where((t) => t.actionId != actionId).toList(growable: false);
+    await updateDeckTiles(next);
+  }
+
+  Future<void> resetDeckToDefault() async {
+    final def = BentoGridEngine.buildDefaultLayout(
+      allActions.map((a) => a.id).toList(growable: false),
+    );
+    await updateDeckTiles(def);
+    _emitToast('已恢复默认 4×3 布局');
+  }
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    host = prefs.getString(_kHost) ?? '';
+    lanPort = prefs.getInt(_kLanPort) ?? 19420;
+    usbPort = prefs.getInt(_kUsbPort) ?? 19421;
+    token = prefs.getString(_kToken) ?? '';
+    hostName = prefs.getString(_kHostName) ?? 'MacBook';
+    targetOs = prefs.getString(_kTargetOs) ?? 'macos';
+    final modeIdx = prefs.getInt(_kMode) ?? 0;
+    mode = ConnectionMode
+        .values[modeIdx.clamp(0, ConnectionMode.values.length - 1)];
+    sensitivity = prefs.getDouble(_kSensitivity) ?? 1.4;
+    naturalScroll = prefs.getBool(_kNaturalScroll) ?? true;
+    deckSplitRatio =
+        (prefs.getDouble(_kDeckSplitRatio) ?? 0.54).clamp(0.30, 0.72);
+    final finishName = prefs.getString(_kFinish) ?? 'spaceBlack';
+    finish = finishName == 'silver'
+        ? CouchFinish.silver
+        : CouchFinish.spaceBlack;
+    CouchColors.applyFinish(finish);
+
+    final rawTiles = prefs.getString(_kDeckTiles);
+    if (rawTiles != null && rawTiles.isNotEmpty) {
+      try {
+        deckTiles = (jsonDecode(rawTiles) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(DeckTile.fromJson)
+            .where((t) => t.actionId.isNotEmpty)
+            .toList(growable: false);
+      } catch (_) {}
+    }
+
+    final rawDevices = prefs.getString(_kSavedDevices);
+    if (rawDevices != null && rawDevices.isNotEmpty) {
+      try {
+        final list = (jsonDecode(rawDevices) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(PairingInfo.fromJson)
+            .where((d) => d.token.isNotEmpty)
+            .toList();
+        savedDevices = list;
+      } catch (_) {}
+    }
+
+    // Auto-pick last saved device if current token is empty
+    if (token.isEmpty && savedDevices.isNotEmpty) {
+      final first = savedDevices.first;
+      host = first.host;
+      lanPort = first.port;
+      usbPort = first.usbPort;
+      token = first.token;
+      if (first.name.isNotEmpty) hostName = first.name;
+      targetOs = first.os;
+    }
+
+    notifyListeners();
+
+    await _client.configureAndStart(
+      host: host,
+      lanPort: lanPort,
+      usbPort: usbPort,
+      token: token,
+      mode: mode,
+    );
+  }
+
+  Future<void> _upsertCurrentDevice() async {
+    if (token.isEmpty) return;
+    final entry = PairingInfo(
+      host: host,
+      port: lanPort,
+      usbPort: usbPort,
+      token: token,
+      name: hostName.isEmpty ? 'MacBook' : hostName,
+      os: targetOs,
+    );
+    final updated = <PairingInfo>[
+      entry,
+      ...savedDevices.where((d) => d.token != token),
+    ];
+    savedDevices = updated;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kHostName, hostName);
+    await prefs.setString(_kTargetOs, targetOs);
+    await prefs.setString(
+      _kSavedDevices,
+      jsonEncode(updated.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<void> selectSavedDevice(PairingInfo device) async {
+    hostName = device.name.isEmpty ? 'MacBook' : device.name;
+    targetOs = device.os;
+    await updateConnectionSettings(
+      host: device.host,
+      lanPort: device.port,
+      usbPort: device.usbPort,
+      token: device.token,
+      mode: mode,
+    );
+    _emitToast('已切换到 $hostName');
+  }
+
+  Future<void> removeSavedDevice(String targetToken) async {
+    savedDevices =
+        savedDevices.where((d) => d.token != targetToken).toList(growable: false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kSavedDevices,
+      jsonEncode(savedDevices.map((e) => e.toJson()).toList()),
+    );
+    notifyListeners();
+  }
+
+  Future<void> setTargetOs(String os) async {
+    targetOs = os;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kTargetOs, os);
+    await _upsertCurrentDevice();
+    notifyListeners();
+  }
+
+  Future<void> applyPairing(PairingInfo info) async {
+    if (info.name.isNotEmpty) {
+      hostName = info.name.replaceAll('.local', '');
+    }
+    if (info.os.isNotEmpty) {
+      targetOs = info.os;
+    }
+    await updateConnectionSettings(
+      host: info.host,
+      lanPort: info.port,
+      usbPort: info.usbPort,
+      token: info.token,
+      mode: mode,
+    );
+    _emitToast('已记住 $hostName，后续自动直连');
+  }
+
+  Future<void> updateConnectionSettings({
+    String? customName,
+    required String host,
+    required int lanPort,
+    required int usbPort,
+    required String token,
+    required ConnectionMode mode,
+  }) async {
+    if (customName != null && customName.trim().isNotEmpty) {
+      hostName = customName.trim();
+    }
+    this.host = host.trim();
+    this.lanPort = lanPort;
+    this.usbPort = usbPort;
+    this.token = token.trim();
+    this.mode = mode;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kHost, this.host);
+    await prefs.setInt(_kLanPort, this.lanPort);
+    await prefs.setInt(_kUsbPort, this.usbPort);
+    await prefs.setString(_kToken, this.token);
+    await prefs.setInt(_kMode, this.mode.index);
+    await _upsertCurrentDevice();
+    notifyListeners();
+
+    await _client.configureAndStart(
+      host: this.host,
+      lanPort: this.lanPort,
+      usbPort: this.usbPort,
+      token: this.token,
+      mode: this.mode,
+    );
+  }
+
+  Future<void> updateTouchpadSettings({
+    double? sensitivity,
+    bool? naturalScroll,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (sensitivity != null) {
+      this.sensitivity = sensitivity;
+      await prefs.setDouble(_kSensitivity, sensitivity);
+    }
+    if (naturalScroll != null) {
+      this.naturalScroll = naturalScroll;
+      await prefs.setBool(_kNaturalScroll, naturalScroll);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setFinish(CouchFinish next) async {
+    if (finish == next) return;
+    finish = next;
+    CouchColors.applyFinish(next);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kFinish,
+      next == CouchFinish.silver ? 'silver' : 'spaceBlack',
+    );
+  }
+
+  Future<void> saveDeckSplitRatio(double ratio) async {
+    deckSplitRatio = ratio.clamp(0.30, 0.72);
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_kDeckSplitRatio, deckSplitRatio);
+  }
+
+  void setDeckSplitRatioLive(double ratio) {
+    final next = ratio.clamp(0.30, 0.72);
+    if ((next - deckSplitRatio).abs() > 0.001) {
+      deckSplitRatio = next;
+      notifyListeners();
+    }
+  }
+
+  Future<void> onAppResumed() async {
+    await _client.reconnectNow();
+  }
+
+  void sendMouseMove(int dx, int dy) => _client.sendMouseMove(dx, dy);
+  void sendMouseScroll(int dx, int dy) => _client.sendMouseScroll(dx, dy);
+  void sendMouseButton(int button, int action) =>
+      _client.sendMouseButton(button, action);
+  void triggerAction(String id) => _client.triggerAction(id);
+  void sendText(String text) => _client.sendText(text);
+
+  void _emitToast(String msg, {bool isError = false}) {
+    lastToastMessage = msg;
+    lastToastIsError = isError;
+    toastSeq += 1;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _client.dispose();
+    super.dispose();
+  }
+}

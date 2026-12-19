@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- CouchPad icon B — pure geometry: one-finger touch ripple + keycap corner badge -->
+  <defs>
+    <!-- Space Black anodized aluminium chassis: lit from the top, falls to near-black -->
+    <linearGradient id="chassis" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E1E24"/>
+      <stop offset="1" stop-color="#121215"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="0.26" cy="0.04" r="0.92">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.075"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.78">
+      <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.30"/>
+    </radialGradient>
+    <!-- Matte scissor-switch keycap: charcoal face, 1px specular bevel on the top edge -->
+    <linearGradient id="keycap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#35353E"/>
+      <stop offset="1" stop-color="#222229"/>
+    </linearGradient>
+    <linearGradient id="keycapHero" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3F3F4B"/>
+      <stop offset="1" stop-color="#27272F"/>
+    </linearGradient>
+    <linearGradient id="keyRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#575763"/>
+      <stop offset="1" stop-color="#26262C"/>
+    </linearGradient>
+    <filter id="keyShadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+    <!-- CNC recess: shadowed top lip, light-catching bottom chamfer -->
+    <linearGradient id="recessRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.85"/>
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.15"/>
+    </linearGradient>
+    <!-- Force Touch glass -->
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A2A33"/>
+      <stop offset="1" stop-color="#1C1C23"/>
+    </linearGradient>
+    <linearGradient id="recessShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.36"/>
+      <stop offset="0.3" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="glassSheen" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.075"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Single restrained accent: industrial orange LED -->
+    <radialGradient id="ledHalo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF6933" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#FF6933" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Bead-blasted anodized grain: complementary light/dark speckle, no blend modes (portable) -->
+    <filter id="grainLight" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -0.8"/>
+    </filter>
+    <filter id="grainDark" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.6 0 0 0 0.8"/>
+    </filter>
+    <!-- Machined ring: brighter where the top light grazes it -->
+    <linearGradient id="ringMetal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F4F4F8"/>
+      <stop offset="1" stop-color="#B4B4C0"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed opaque chassis: iOS applies the squircle mask itself -->
+  <g id="chassis">
+    <rect width="1024" height="1024" fill="url(#chassis)"/>
+    <rect width="1024" height="1024" fill="url(#sheen)"/>
+    <rect width="1024" height="1024" fill="url(#vignette)"/>
+    <rect width="1024" height="1024" filter="url(#grainLight)" opacity="0.07"/>
+    <rect width="1024" height="1024" filter="url(#grainDark)" opacity="0.09"/>
+  </g>
+  <!-- Touch ripple: single orange contact point, three fading machined rings -->
+  <g id="ripple">
+    <circle cx="464" cy="464" r="124" fill="none" stroke="url(#ringMetal)" stroke-width="26" opacity="0.95"/>
+    <circle cx="464" cy="464" r="206" fill="none" stroke="url(#ringMetal)" stroke-width="20" opacity="0.45"/>
+    <circle cx="464" cy="464" r="280" fill="none" stroke="url(#ringMetal)" stroke-width="14" opacity="0.22"/>
+    <circle cx="464" cy="464" r="112" fill="url(#ledHalo)"/>
+    <circle cx="464" cy="464" r="48" fill="#FF6933"/>
+  </g>
+  <!-- Keycap badge: same matte scissor-switch cap, abstract legend bar (no text) -->
+  <g id="keycap-badge">
+    <rect x="640" y="648" width="208" height="208" rx="30" fill="#121216" filter="url(#keyShadow)"/>
+    <rect x="640" y="640" width="208" height="208" rx="30" fill="url(#keycap)" stroke="url(#keyRim)" stroke-width="1.6"/>
+    <rect x="652" y="642.6" width="184" height="2.2" rx="1.1" fill="#FFFFFF" opacity="0.22"/>
+    <rect x="702" y="735" width="84" height="18" rx="9" fill="#8A8A96" opacity="0.85"/>
+  </g>
+</svg>

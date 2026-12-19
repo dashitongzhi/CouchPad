@@ -1,9 +1,11 @@
 <div align="center">
   <img src="assets/icon/couchpad-icon-b-1024.png" width="96" height="96" alt="CouchPad Icon" style="border-radius: 22px;" />
   <h1>CouchPad</h1>
-  <p><strong>给 ADE 补上最后一块补丁 · The Last Patch for ADE</strong></p>
-  <p>零公网中转、超低延迟的手机遥控 MacBook 控制台 — 将你的 iPhone 变成一块自带 4×3 自定义快捷键区的 Force Touch 触控板<br/>
-  <sub>Zero-relay, ultra-low-latency mobile-to-MacBook remote Force Touch trackpad &amp; customizable 4×3 shortcut deck</sub></p>
+  <p><strong>给 ADE 补上最后一块补丁</strong></p>
+  <p>零公网中转、超低延迟的手机遥控 MacBook 控制台 — 将你的 iPhone 变成一块自带 4×3 自定义快捷键区的 Force Touch 触控板</p>
+  <p>
+    <strong>简体中文</strong> · <a href="README_EN.md">English</a>
+  </p>
   <p>
     <code>Flutter (iOS / Android)</code> ·
     <code>Rust Daemon</code> ·

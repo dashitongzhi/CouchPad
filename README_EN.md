@@ -64,9 +64,23 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 
 ---
 
-## Quick Start
+## Download & Quick Start
 
-### 1. Build & Run the Desktop Daemon (macOS)
+> **Note**: CouchPad requires installing **both the desktop daemon and a mobile client** (macOS on your Mac + iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
+
+### Option 1: Download Prebuilt Packages (Recommended)
+
+Grab the latest installers from [GitHub Releases](https://github.com/dashitongzhi/CouchPad/releases/latest):
+
+| Platform | Package | Notes |
+| --- | --- | --- |
+| **macOS (Desktop, required)** | `CouchPad-macOS-arm64.dmg` | Drag `CouchPad.app` to Applications; right-click → Open on first launch, grant **Accessibility** permission, and scan the pairing QR code |
+| **Android (Mobile)** | `CouchPad-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
+| **iOS (Mobile)** | `CouchPad-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
+
+### Option 2: Build from Source
+
+#### 1. Build & Run the Desktop Daemon (macOS)
 
 Prerequisites: [Rust toolchain](https://rustup.rs/), Xcode Command Line Tools (`swiftc`).
 
@@ -86,7 +100,7 @@ On first launch, `couchpad-daemon` will automatically:
 2. Check macOS Accessibility permission (**System Settings → Privacy & Security → Accessibility**);
 3. Render a pairing QR code in your terminal for one-tap mobile pairing.
 
-### 2. Build & Install the Mobile App
+#### 2. Build & Install the Mobile App
 
 Prerequisites: [Flutter SDK](https://flutter.dev/) (3.27+, recommended 3.44+), Xcode for iOS device signing.
 

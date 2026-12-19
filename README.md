@@ -64,9 +64,23 @@
 
 ---
 
-## 快速开始
+## 下载安装与快速开始
 
-### 1. 编译并启动电脑端守护进程（macOS）
+> **注意**：CouchPad 需要**同时安装电脑端和手机端**（电脑端装 macOS，手机端按设备选 iOS 或 Android）。你可以直接下载预编译安装包，也可以从源码自行构建。
+
+### 方式一：直接下载预编译安装包（推荐）
+
+前往 [GitHub Releases](https://github.com/dashitongzhi/CouchPad/releases/latest) 下载对应安装包：
+
+| 平台 | 安装包 | 说明 |
+| --- | --- | --- |
+| **macOS（电脑端，必填）** | `CouchPad-macOS-arm64.dmg` | 拖入「应用程序」，首次右键点击 → 打开；按提示授予**辅助功能**权限，扫描终端里的二维码配对 |
+| **Android（手机端）** | `CouchPad-Android.apk` | 直接安装；有线直连可在插线后运行 `desktop/scripts/android-usb.sh` |
+| **iOS（手机端）** | `CouchPad-iOS.ipa` | 需使用 AltStore / SideStore / Sideloadly 等工具用个人 Apple ID 签名安装（或见下方从源码用 Xcode 构建安装） |
+
+### 方式二：从源码自行构建
+
+#### 1. 编译并启动电脑端守护进程（macOS）
 
 前置依赖：[Rust toolchain](https://rustup.rs/)、Xcode Command Line Tools（`swiftc`）。
 
@@ -86,7 +100,7 @@ cargo build --release --bin couchpad-daemon
 2. 检测 macOS「辅助功能」权限（需在 **系统设置 → 隐私与安全性 → 辅助功能** 中授权终端或 `couchpad-daemon`）；
 3. 在终端打印配对二维码，用手机端扫码即可完成配对。
 
-### 2. 编译并安装手机端
+#### 2. 编译并安装手机端
 
 前置依赖：[Flutter SDK](https://flutter.dev/)（3.27+，推荐 3.44+）、Xcode（iOS 真机签名）。
 

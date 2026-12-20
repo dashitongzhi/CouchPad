@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum CouchFinish { system, spaceBlack, silver }
+enum LoafFinish { system, spaceBlack, silver }
 
-CouchFinish resolveCouchFinish(CouchFinish finish) {
-  if (finish != CouchFinish.system) return finish;
+LoafFinish resolveLoafFinish(LoafFinish finish) {
+  if (finish != LoafFinish.system) return finish;
   final b = WidgetsBinding.instance.platformDispatcher.platformBrightness;
-  return b == Brightness.light ? CouchFinish.silver : CouchFinish.spaceBlack;
+  return b == Brightness.light ? LoafFinish.silver : LoafFinish.spaceBlack;
 }
 
 /// Hardware finish color palette (Space Black & Classic Silver MacBook Pro).
-class CouchPalette {
+class LoafPalette {
   final Brightness brightness;
   final Color bgCanvas;
   final Color chassisTop;
@@ -57,7 +57,7 @@ class CouchPalette {
   final Color appleRed;
   final Color orange;
 
-  const CouchPalette({
+  const LoafPalette({
     required this.brightness,
     required this.bgCanvas,
     required this.chassisTop,
@@ -99,7 +99,7 @@ class CouchPalette {
     required this.orange,
   });
 
-  static const CouchPalette spaceBlack = CouchPalette(
+  static const LoafPalette spaceBlack = LoafPalette(
     brightness: Brightness.dark,
     bgCanvas: Color(0xFF1C1E20),
     chassisTop: Color(0xFF242628),
@@ -141,7 +141,7 @@ class CouchPalette {
     orange: Color(0xFFFF6933),
   );
 
-  static const CouchPalette silver = CouchPalette(
+  static const LoafPalette silver = LoafPalette(
     brightness: Brightness.light,
     bgCanvas: Color(0xFFCBCED1),
     chassisTop: Color(0xFFDDE0E2),
@@ -184,14 +184,14 @@ class CouchPalette {
   );
 }
 
-class CouchColors {
-  static CouchPalette current = CouchPalette.spaceBlack;
+class LoafColors {
+  static LoafPalette current = LoafPalette.spaceBlack;
 
-  static void applyFinish(CouchFinish finish) {
-    final resolved = resolveCouchFinish(finish);
-    current = resolved == CouchFinish.silver
-        ? CouchPalette.silver
-        : CouchPalette.spaceBlack;
+  static void applyFinish(LoafFinish finish) {
+    final resolved = resolveLoafFinish(finish);
+    current = resolved == LoafFinish.silver
+        ? LoafPalette.silver
+        : LoafPalette.spaceBlack;
   }
 
   static Color get bgCanvas => current.bgCanvas;
@@ -240,13 +240,13 @@ class CouchColors {
   static Color get orange => current.orange;
 }
 
-ShadThemeData buildCouchShadTheme(CouchFinish finish) {
-  final resolved = resolveCouchFinish(finish);
-  final p = resolved == CouchFinish.silver
-      ? CouchPalette.silver
-      : CouchPalette.spaceBlack;
+ShadThemeData buildLoafShadTheme(LoafFinish finish) {
+  final resolved = resolveLoafFinish(finish);
+  final p = resolved == LoafFinish.silver
+      ? LoafPalette.silver
+      : LoafPalette.spaceBlack;
 
-  if (resolved == CouchFinish.silver) {
+  if (resolved == LoafFinish.silver) {
     return ShadThemeData(
       brightness: Brightness.light,
       colorScheme: ShadZincColorScheme.light(

@@ -9,9 +9,9 @@ using Microsoft.Win32;
 internal static class Tray
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string Entry = "CouchPadTray";
+    const string Entry = "LoafTray";
     static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CouchPad");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Loaf");
     static readonly string Command = "\"" + Application.ExecutablePath + "\"";
     static readonly string Marker = Path.Combine(Folder, "ble.enabled");
     static Process child;
@@ -23,7 +23,7 @@ internal static class Tray
         if (Running) return;
         Stop();
         Directory.CreateDirectory(Folder);
-        var info = new ProcessStartInfo(Path.Combine(Application.StartupPath, "couchpad-daemon.exe"));
+        var info = new ProcessStartInfo(Path.Combine(Application.StartupPath, "loaf-daemon.exe"));
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
         info.WorkingDirectory = Folder;
@@ -54,7 +54,7 @@ internal static class Tray
 
     static void ShowPairing()
     {
-        var info = new ProcessStartInfo(Path.Combine(Application.StartupPath, "couchpad-daemon.exe"));
+        var info = new ProcessStartInfo(Path.Combine(Application.StartupPath, "loaf-daemon.exe"));
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
         info.RedirectStandardOutput = true;
@@ -89,7 +89,7 @@ internal static class Tray
                     }
                 }
             }
-            window.Text = "使用 CouchPad 扫码配对";
+            window.Text = "使用 Loaf 扫码配对";
             window.FormBorderStyle = FormBorderStyle.FixedDialog;
             window.MaximizeBox = window.MinimizeBox = false;
             window.StartPosition = FormStartPosition.CenterScreen;
@@ -120,21 +120,21 @@ internal static class Tray
     static void Attempt(Action action)
     {
         try { action(); }
-        catch (Exception e) { MessageBox.Show(e.Message, "CouchPad", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        catch (Exception e) { MessageBox.Show(e.Message, "Loaf", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
     [STAThread]
     static void Main()
     {
         bool first;
-        using (var instance = new Mutex(true, @"Local\CouchPadTray", out first))
+        using (var instance = new Mutex(true, @"Local\LoafTray", out first))
         {
             if (!first) return;
             Application.EnableVisualStyles();
             using (var menu = new ContextMenuStrip())
             using (var icon = new NotifyIcon())
             {
-                var status = menu.Items.Add("CouchPad");
+                var status = menu.Items.Add("Loaf");
                 status.Enabled = false;
                 var pairing = menu.Items.Add("显示配对二维码…", null, delegate { Attempt(ShowPairing); });
                 var bluetooth = new ToolStripMenuItem("启用蓝牙 (BLE)");
@@ -151,10 +151,10 @@ internal static class Tray
                 login.Click += delegate { Attempt(ToggleLogin); };
                 menu.Items.Add(login);
                 menu.Items.Add(new ToolStripSeparator());
-                menu.Items.Add("退出 CouchPad", null, delegate { Application.ExitThread(); });
+                menu.Items.Add("退出 Loaf", null, delegate { Application.ExitThread(); });
                 menu.Opening += delegate {
                     bool running = Running;
-                    status.Text = running ? "CouchPad · 运行中" : "CouchPad · 已停止" +
+                    status.Text = running ? "Loaf · 运行中" : "Loaf · 已停止" +
                         (child == null ? "" : " (" + child.ExitCode + ")");
                     pairing.Enabled = running;
                     bluetooth.Checked = File.Exists(Marker);
@@ -162,7 +162,7 @@ internal static class Tray
                     login.Enabled = false;
                     Attempt(delegate { login.Checked = Enabled(); login.Enabled = true; });
                 };
-                icon.Text = "CouchPad";
+                icon.Text = "Loaf";
                 icon.Icon = SystemIcons.Application;
                 icon.ContextMenuStrip = menu;
                 icon.Visible = true;

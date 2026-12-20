@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="assets/icon/couchpad-icon-b-1024.png" width="96" height="96" alt="CouchPad Icon" style="border-radius: 22px;" />
-  <h1>CouchPad</h1>
+  <img src="assets/icon/loaf-icon-b-1024.png" width="96" height="96" alt="Loaf Icon" style="border-radius: 22px;" />
+  <h1>Loaf</h1>
   <p><strong>The Last Patch for ADE</strong></p>
   <p>Zero-relay, ultra-low-latency mobile-to-MacBook remote control console — turn your iPhone into a MacBook Force Touch trackpad with a customizable 4×3 shortcut deck.</p>
   <p>
@@ -22,7 +22,7 @@
 Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hardware finishes — featuring a consistent 3-tab developer shortcut deck (2 wide `2×1` hero keys + 8 `1×1` keys + Mac core utility row) and a concentric CNC-chamfered Force Touch glass trackpad:
 
 <p align="center">
-  <img src="assets/screenshots/couchpad-v020-preview.png" width="760" alt="CouchPad v0.2.0 Space Black & Classic Silver UI Preview" />
+  <img src="assets/screenshots/loaf-v020-preview.png" width="760" alt="Loaf v0.2.0 Space Black & Classic Silver UI Preview" />
 </p>
 
 ---
@@ -61,23 +61,23 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 
 - **Seamless Priority Failover (`USB → AWDL → LAN → BLE`)**: Auto prefers USB, then Apple Network.framework peer-to-peer AWDL, then LAN, with optional BLE fallback. Switching connection modes on iPhone takes effect immediately.
 - **Proxy/VPN TUN-Safe LAN Selection**: Automatically filters out `utun*`, `198.18.0.0/15` (Clash/Surge Fake-IP), and link-local virtual interfaces so QR codes and mDNS always advertise your real physical LAN IP.
-- **Native macOS Control Center (`CouchPad.app`)**: Menu bar app paired with a native SwiftUI Control Center window — live connection status, embedded pairing QR code, one-click LAN address copy, visual sliders/toggles for sensitivity, natural scroll, ports, mDNS/USB/BLE, automatic Accessibility permission reload, login item toggle, and live daemon logs.
+- **Native macOS Control Center (`Loaf.app`)**: Menu bar app paired with a native SwiftUI Control Center window — live connection status, embedded pairing QR code, one-click LAN address copy, visual sliders/toggles for sensitivity, natural scroll, ports, mDNS/USB/BLE, automatic Accessibility permission reload, login item toggle, and live daemon logs.
 
 ---
 
 ## Download & Quick Start
 
-> **Note**: CouchPad requires installing **both the desktop daemon and a mobile client** (macOS or a source build on Windows, plus iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
+> **Note**: Loaf requires installing **both the desktop daemon and a mobile client** (macOS or a source build on Windows, plus iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
 
 ### Option 1: Download Prebuilt Packages (Recommended)
 
-Grab the latest installers from [GitHub Releases](https://github.com/dashitongzhi/CouchPad/releases/latest):
+Grab the latest installers from [GitHub Releases](https://github.com/dashitongzhi/Loaf/releases/latest):
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **macOS (Desktop, required)** | `CouchPad-macOS-arm64.dmg` | Drag `CouchPad.app` to Applications; right-click → Open on first launch, grant **Accessibility** permission, and scan the pairing QR code |
-| **Android (Mobile)** | `CouchPad-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
-| **iOS (Mobile)** | `CouchPad-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
+| **macOS (Desktop, required)** | `Loaf-macOS-arm64.dmg` | Drag `Loaf.app` to Applications; right-click → Open on first launch, grant **Accessibility** permission, and scan the pairing QR code |
+| **Android (Mobile)** | `Loaf-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
+| **iOS (Mobile)** | `Loaf-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
 
 ### Option 2: Build from Source
 
@@ -89,14 +89,14 @@ Prerequisites: [Rust toolchain](https://rustup.rs/), Xcode Command Line Tools (`
 cd desktop
 
 # Compile the macOS AWDL P2P bridge
-swiftc -O crates/couchpad-transport/swift/awdl_bridge.swift -o target/release/couchpad-awdl-bridge
+swiftc -O crates/loaf-transport/swift/awdl_bridge.swift -o target/release/loaf-awdl-bridge
 
 # Build and start the Rust daemon
-cargo build --release --bin couchpad-daemon
-./target/release/couchpad-daemon
+cargo build --release --bin loaf-daemon
+./target/release/loaf-daemon
 ```
 
-On first launch, `couchpad-daemon` will automatically:
+On first launch, `loaf-daemon` will automatically:
 1. Generate `desktop/config.yaml` with a random 64-char pre-shared token (gitignored);
 2. Check macOS Accessibility permission (**System Settings → Privacy & Security → Accessibility**);
 3. Render a pairing QR code in your terminal for one-tap mobile pairing.
@@ -123,7 +123,7 @@ xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneo
 Edit `desktop/config.yaml` and save — changes hot-reload and push to your phone within **250ms**. Supports `open_url`, `hotkey`, `shell` (executed strictly locally by action ID; shell commands are never transmitted to the phone), and `media` actions. Validate config syntax anytime with:
 
 ```bash
-cd desktop && ./target/release/couchpad-daemon --validate
+cd desktop && ./target/release/loaf-daemon --validate
 ```
 
 Using an AI Coding Agent (Claude Code, Codex, Antigravity, etc.)? Point it to [AGENTS.md](AGENTS.md) to add, edit, or organize shortcuts for your workflow. Full architecture & protocol details live in [docs/DESIGN.md](docs/DESIGN.md).
@@ -133,13 +133,13 @@ Using an AI Coding Agent (Claude Code, Codex, Antigravity, etc.)? Point it to [A
 ## Project Structure
 
 ```text
-CouchPad/
+Loaf/
 ├── desktop/                     # Rust desktop daemon workspace
 │   ├── crates/
-│   │   ├── couchpad-protocol/   # Binary+JSON hybrid wire protocol & HMAC-SHA256 auth
-│   │   ├── couchpad-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows input
-│   │   ├── couchpad-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
-│   │   └── couchpad-daemon/     # Main daemon, config.yaml hot-reload & session manager
+│   │   ├── loaf-protocol/   # Binary+JSON hybrid wire protocol & HMAC-SHA256 auth
+│   │   ├── loaf-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows input
+│   │   ├── loaf-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
+│   │   └── loaf-daemon/     # Main daemon, config.yaml hot-reload & session manager
 │   ├── scripts/android-usb.sh   # Android adb reverse helper
 │   └── config.example.yaml      # Example shortcut configuration
 ├── mobile/                      # Flutter client (iOS / Android)

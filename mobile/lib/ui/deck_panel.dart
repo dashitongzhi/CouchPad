@@ -14,7 +14,7 @@ import 'icon_mapper.dart';
 /// - Edit mode: drag keycaps to move/swap, drag bottom-right handle to resize (1x1..4x3)
 ///   with strict zero-overlap collision detection and live snap ghost preview.
 class DeckPanel extends StatefulWidget {
-  final CouchPadController controller;
+  final LoafController controller;
   final bool editMode;
   final VoidCallback onToggleEditMode;
   final VoidCallback onOpenConnect;
@@ -169,11 +169,11 @@ class _DeckPanelState extends State<DeckPanel> {
                 maxHeight: MediaQuery.of(ctx).size.height * 0.72,
               ),
               decoration: BoxDecoration(
-                color: CouchColors.bgPanel,
+                color: LoafColors.bgPanel,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(22),
                 ),
-                border: Border(top: BorderSide(color: CouchColors.borderStrong)),
+                border: Border(top: BorderSide(color: LoafColors.borderStrong)),
               ),
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
               child: Column(
@@ -185,7 +185,7 @@ class _DeckPanelState extends State<DeckPanel> {
                       width: 36,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: CouchColors.borderStrong,
+                        color: LoafColors.borderStrong,
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -194,7 +194,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   Text(
                     '替换「${currentItem.label}」键位',
                     style: TextStyle(
-                      color: CouchColors.textPrimary,
+                      color: LoafColors.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
@@ -203,7 +203,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   Text(
                     '点选下方任意动作即可换上（若已在主控台则自动互换位置）',
                     style: TextStyle(
-                      color: CouchColors.textSecondary,
+                      color: LoafColors.textSecondary,
                       fontSize: 11.5,
                     ),
                   ),
@@ -223,7 +223,7 @@ class _DeckPanelState extends State<DeckPanel> {
                                 child: Text(
                                   g.id == 'builtins' ? '躺椅常用与效率' : g.name,
                                   style: TextStyle(
-                                    color: CouchColors.textMuted,
+                                    color: LoafColors.textMuted,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -255,32 +255,32 @@ class _DeckPanelState extends State<DeckPanel> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: isCurrent
-                                            ? CouchColors.appleBlue.withValues(
+                                            ? LoafColors.appleBlue.withValues(
                                                 alpha: 0.20,
                                               )
-                                            : CouchColors.keycapBottom,
+                                            : LoafColors.keycapBottom,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
                                           color: isCurrent
-                                              ? CouchColors.appleBlue
-                                              : CouchColors.borderOnKeycap,
+                                              ? LoafColors.appleBlue
+                                              : LoafColors.borderOnKeycap,
                                         ),
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          buildCouchIcon(
+                                          buildLoafIcon(
                                             cand.icon,
                                             size: 14,
                                             color: isCurrent
-                                                ? CouchColors.appleBlue
-                                                : CouchColors.onKeycap,
+                                                ? LoafColors.appleBlue
+                                                : LoafColors.onKeycap,
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
                                             cand.label,
                                             style: TextStyle(
-                                              color: CouchColors.onKeycap,
+                                              color: LoafColors.onKeycap,
                                               fontSize: 12.5,
                                               fontWeight: isCurrent
                                                   ? FontWeight.w700
@@ -292,14 +292,14 @@ class _DeckPanelState extends State<DeckPanel> {
                                             Icon(
                                               lc.LucideIcons.check,
                                               size: 12.5,
-                                              color: CouchColors.appleBlue,
+                                              color: LoafColors.appleBlue,
                                             ),
                                           ] else if (inUse) ...[
                                             const SizedBox(width: 5),
                                             Icon(
                                               lc.LucideIcons.arrowLeftRight,
                                               size: 11.5,
-                                              color: CouchColors.textMuted,
+                                              color: LoafColors.textMuted,
                                             ),
                                           ],
                                         ],
@@ -349,15 +349,15 @@ class _DeckPanelState extends State<DeckPanel> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: CouchColors.current.brightness == Brightness.light
+                  colors: LoafColors.current.brightness == Brightness.light
                       ? const [Color(0xFF191A1C), Color(0xFF161718)]
                       : const [Color(0xFF0C0C0E), Color(0xFF0A0A0C)],
                 ),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: widget.editMode
-                      ? CouchColors.appleBlue.withValues(alpha: 0.55)
-                      : CouchColors.borderOnKeycap,
+                      ? LoafColors.appleBlue.withValues(alpha: 0.55)
+                      : LoafColors.borderOnKeycap,
                 ),
               ),
               child: Column(
@@ -531,13 +531,13 @@ class _DeckPanelState extends State<DeckPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: active ? CouchColors.tabActiveBg : Colors.transparent,
+                color: active ? LoafColors.tabActiveBg : Colors.transparent,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 label,
                 style: TextStyle(
-                  color: active ? CouchColors.textPrimary : CouchColors.textMuted,
+                  color: active ? LoafColors.textPrimary : LoafColors.textMuted,
                   fontSize: 12,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                 ),
@@ -627,7 +627,7 @@ class _DeckPanelState extends State<DeckPanel> {
                           : LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: CouchColors.current.brightness ==
+                              colors: LoafColors.current.brightness ==
                                       Brightness.light
                                   ? const [
                                       Color(0xFF0E0F11),
@@ -638,13 +638,13 @@ class _DeckPanelState extends State<DeckPanel> {
                                       Color(0xFF0C0C0E),
                                     ],
                             ),
-                      color: widget.editMode ? CouchColors.editSlotBg : null,
+                      color: widget.editMode ? LoafColors.editSlotBg : null,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: widget.editMode
-                            ? CouchColors.editSlotBorder
+                            ? LoafColors.editSlotBorder
                             : Colors.white.withValues(
-                                alpha: CouchColors.current.brightness ==
+                                alpha: LoafColors.current.brightness ==
                                         Brightness.light
                                     ? 0.05
                                     : 0.035),
@@ -663,14 +663,14 @@ class _DeckPanelState extends State<DeckPanel> {
                     duration: const Duration(milliseconds: 60),
                     decoration: BoxDecoration(
                       color: (_previewValid
-                              ? CouchColors.appleBlue
-                              : CouchColors.appleRed)
+                              ? LoafColors.appleBlue
+                              : LoafColors.appleRed)
                           .withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(9),
                       border: Border.all(
                         color: _previewValid
-                            ? CouchColors.appleBlue
-                            : CouchColors.appleRed,
+                            ? LoafColors.appleBlue
+                            : LoafColors.appleRed,
                         width: 1.5,
                       ),
                     ),
@@ -834,7 +834,7 @@ class _DeckPanelState extends State<DeckPanel> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 decoration: BoxDecoration(
-                  color: CouchColors.appleBlue.withValues(alpha: 0.18),
+                  color: LoafColors.appleBlue.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Row(
@@ -843,13 +843,13 @@ class _DeckPanelState extends State<DeckPanel> {
                     Icon(
                       lc.LucideIcons.arrowLeftRight,
                       size: 9.5,
-                      color: CouchColors.appleBlue,
+                      color: LoafColors.appleBlue,
                     ),
                     const SizedBox(width: 2.5),
                     Text(
                       '换键',
                       style: TextStyle(
-                        color: CouchColors.appleBlue,
+                        color: LoafColors.appleBlue,
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                       ),
@@ -883,11 +883,11 @@ class _DeckPanelState extends State<DeckPanel> {
           h * cellH + (h - 1) * gap,
         );
 
-        final socketBgColors = CouchColors.current.brightness == Brightness.light
+        final socketBgColors = LoafColors.current.brightness == Brightness.light
             ? const [Color(0xFF0E0F11), Color(0xFF121315)]
             : const [Color(0xFF08080A), Color(0xFF0C0C0E)];
         final socketBorderColor = Colors.white.withValues(
-          alpha: CouchColors.current.brightness == Brightness.light
+          alpha: LoafColors.current.brightness == Brightness.light
               ? 0.05
               : 0.035,
         );
@@ -994,20 +994,20 @@ class _DeckPanelState extends State<DeckPanel> {
         child: Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: CouchColors.bgPanel,
+            color: LoafColors.bgPanel,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: CouchColors.borderSubtle),
+            border: Border.all(color: LoafColors.borderSubtle),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(lc.LucideIcons.laptop,
-                  color: CouchColors.textPrimary, size: 28),
+                  color: LoafColors.textPrimary, size: 28),
               const SizedBox(height: 12),
               Text(
                 '等待连接 Mac',
                 style: TextStyle(
-                  color: CouchColors.textPrimary,
+                  color: LoafColors.textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1017,7 +1017,7 @@ class _DeckPanelState extends State<DeckPanel> {
                 '配对一次后自动记住设备，下次插线或局域网即连',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: CouchColors.textSecondary,
+                  color: LoafColors.textSecondary,
                   fontSize: 12,
                   height: 1.45,
                 ),
@@ -1061,19 +1061,19 @@ class _PresetChip extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected
-              ? CouchColors.appleBlue.withValues(alpha: 0.18)
-              : CouchColors.toolbarChipBg,
+              ? LoafColors.appleBlue.withValues(alpha: 0.18)
+              : LoafColors.toolbarChipBg,
           borderRadius: BorderRadius.circular(7),
           border: Border.all(
             color: selected
-                ? CouchColors.appleBlue.withValues(alpha: 0.8)
-                : CouchColors.borderSubtle,
+                ? LoafColors.appleBlue.withValues(alpha: 0.8)
+                : LoafColors.borderSubtle,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? CouchColors.appleBlue : CouchColors.textSecondary,
+            color: selected ? LoafColors.appleBlue : LoafColors.textSecondary,
             fontSize: 11,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -1103,16 +1103,16 @@ class _ToolbarChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? CouchColors.appleBlue : CouchColors.toolbarChipBg,
+          color: primary ? LoafColors.appleBlue : LoafColors.toolbarChipBg,
           borderRadius: BorderRadius.circular(7),
           border: primary
               ? null
-              : Border.all(color: CouchColors.borderSubtle),
+              : Border.all(color: LoafColors.borderSubtle),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: primary ? Colors.white : CouchColors.textPrimary,
+            color: primary ? Colors.white : LoafColors.textPrimary,
             fontSize: 11,
             fontWeight: FontWeight.w600,
           ),
@@ -1203,10 +1203,10 @@ class _MagicKeycapState extends State<_MagicKeycap> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: _pressed
-                ? [CouchColors.keycapPressed, CouchColors.keycapPressed]
+                ? [LoafColors.keycapPressed, LoafColors.keycapPressed]
                 : (isHero
-                    ? [CouchColors.keycapHeroTop, CouchColors.keycapHeroBottom]
-                    : [CouchColors.keycapTop, CouchColors.keycapBottom]),
+                    ? [LoafColors.keycapHeroTop, LoafColors.keycapHeroBottom]
+                    : [LoafColors.keycapTop, LoafColors.keycapBottom]),
           ),
           boxShadow: _pressed
               ? const []
@@ -1226,12 +1226,12 @@ class _MagicKeycapState extends State<_MagicKeycap> {
               radius: 8,
               pressed:
                   _pressed || widget.recordingActive || widget.editModeOutline,
-              isSilver: CouchColors.current.brightness == Brightness.light,
+              isSilver: LoafColors.current.brightness == Brightness.light,
               pressedColor: widget.recordingActive
-                  ? CouchColors.orange
+                  ? LoafColors.orange
                   : (widget.editModeOutline
-                        ? CouchColors.appleBlue.withValues(alpha: 0.55)
-                        : CouchColors.appleBlue),
+                        ? LoafColors.appleBlue.withValues(alpha: 0.55)
+                        : LoafColors.appleBlue),
             ),
             child: Opacity(
               opacity: opacity,
@@ -1248,13 +1248,13 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                             stops: const [0.0, 0.62, 1.0],
                             colors: [
                               Colors.black.withValues(
-                                  alpha: CouchColors.current.brightness ==
+                                  alpha: LoafColors.current.brightness ==
                                           Brightness.light
                                       ? 0.16
                                       : 0.22),
                               Colors.black.withValues(alpha: 0.04),
                               Colors.white.withValues(
-                                  alpha: CouchColors.current.brightness ==
+                                  alpha: LoafColors.current.brightness ==
                                           Brightness.light
                                       ? 0.045
                                       : 0.032),
@@ -1271,11 +1271,11 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                     width: 6.5,
                     height: 6.5,
                     decoration: BoxDecoration(
-                      color: CouchColors.orange,
+                      color: LoafColors.orange,
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: CouchColors.orange.withValues(alpha: 0.6),
+                          color: LoafColors.orange.withValues(alpha: 0.6),
                           blurRadius: 8,
                           spreadRadius: 2,
                         ),
@@ -1312,14 +1312,14 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                buildCouchIcon(
+                                buildLoafIcon(
                                   widget.item.icon,
                                   size: (tight ? 16.0 : 20.5),
                                   color: _pressed
-                                      ? CouchColors.appleBlue
+                                      ? LoafColors.appleBlue
                                       : (isPrimaryVoice
-                                          ? CouchColors.orange
-                                          : CouchColors.onKeycap),
+                                          ? LoafColors.orange
+                                          : LoafColors.onKeycap),
                                 ),
                                 const SizedBox(width: 8),
                                 Flexible(
@@ -1330,7 +1330,7 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                     style: TextStyle(
                                       color: _pressed
                                           ? Colors.white
-                                          : CouchColors.onKeycap
+                                          : LoafColors.onKeycap
                                               .withValues(alpha: 0.95),
                                       fontSize: tight ? 11.5 : 13.5,
                                       fontWeight: FontWeight.w600,
@@ -1344,14 +1344,14 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                           : Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                buildCouchIcon(
+                                buildLoafIcon(
                                   widget.item.icon,
                                   size: iconSize,
                                   color: _pressed
-                                      ? CouchColors.appleBlue
+                                      ? LoafColors.appleBlue
                                       : (isPrimaryVoice
-                                          ? CouchColors.orange
-                                          : CouchColors.onKeycap
+                                          ? LoafColors.orange
+                                          : LoafColors.onKeycap
                                               .withValues(alpha: 0.92)),
                                 ),
                                 SizedBox(height: gap),
@@ -1362,7 +1362,7 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                   style: TextStyle(
                                     color: _pressed
                                         ? Colors.white
-                                        : CouchColors.onKeycap
+                                        : LoafColors.onKeycap
                                             .withValues(alpha: 0.94),
                                     fontSize: fontSize,
                                     fontWeight: FontWeight.w600,
@@ -1437,8 +1437,8 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: _down
-                ? [CouchColors.keycapPressed, CouchColors.keycapPressed]
-                : [CouchColors.keycapTop, CouchColors.keycapBottom],
+                ? [LoafColors.keycapPressed, LoafColors.keycapPressed]
+                : [LoafColors.keycapTop, LoafColors.keycapBottom],
           ),
           boxShadow: _down
               ? const []
@@ -1456,8 +1456,8 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
             foregroundPainter: _KeycapRimPainter(
               radius: 7.5,
               pressed: _down,
-              isSilver: CouchColors.current.brightness == Brightness.light,
-              pressedColor: CouchColors.appleBlue,
+              isSilver: LoafColors.current.brightness == Brightness.light,
+              pressedColor: LoafColors.appleBlue,
             ),
             child: Stack(
               children: [
@@ -1472,13 +1472,13 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
                           stops: const [0.0, 0.62, 1.0],
                           colors: [
                             Colors.black.withValues(
-                                alpha: CouchColors.current.brightness ==
+                                alpha: LoafColors.current.brightness ==
                                         Brightness.light
                                     ? 0.15
                                     : 0.20),
                             Colors.black.withValues(alpha: 0.04),
                             Colors.white.withValues(
-                                alpha: CouchColors.current.brightness ==
+                                alpha: LoafColors.current.brightness ==
                                         Brightness.light
                                     ? 0.04
                                     : 0.03),
@@ -1497,7 +1497,7 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
                   child: CustomPaint(
                     painter: _CornerGlyphPainter(
                       glyph: widget.cornerGlyph!,
-                      color: CouchColors.onKeycap.withValues(alpha: 0.5),
+                      color: LoafColors.onKeycap.withValues(alpha: 0.5),
                     ),
                   ),
                 ),
@@ -1513,7 +1513,7 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
                     style: TextStyle(
                       color: _down
                           ? Colors.white
-                          : CouchColors.onKeycap.withValues(alpha: 0.90),
+                          : LoafColors.onKeycap.withValues(alpha: 0.90),
                       fontSize: widget.fontSize,
                       fontWeight: FontWeight.w500,
                       letterSpacing: 0.1,
@@ -1565,8 +1565,8 @@ class _MacArrowKeyState extends State<_MacArrowKey> {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: _down
-              ? [CouchColors.keycapPressed, CouchColors.keycapPressed]
-              : [CouchColors.keycapTop, CouchColors.keycapBottom],
+              ? [LoafColors.keycapPressed, LoafColors.keycapPressed]
+              : [LoafColors.keycapTop, LoafColors.keycapBottom],
         ),
         boxShadow: _down
             ? const []
@@ -1584,8 +1584,8 @@ class _MacArrowKeyState extends State<_MacArrowKey> {
           foregroundPainter: _KeycapRimPainter(
             radius: 5.0,
             pressed: _down,
-            isSilver: CouchColors.current.brightness == Brightness.light,
-            pressedColor: CouchColors.appleBlue,
+            isSilver: LoafColors.current.brightness == Brightness.light,
+            pressedColor: LoafColors.appleBlue,
           ),
           child: Stack(
             children: [
@@ -1600,13 +1600,13 @@ class _MacArrowKeyState extends State<_MacArrowKey> {
                         stops: const [0.0, 0.62, 1.0],
                         colors: [
                           Colors.black.withValues(
-                              alpha: CouchColors.current.brightness ==
+                              alpha: LoafColors.current.brightness ==
                                       Brightness.light
                                   ? 0.15
                                   : 0.20),
                           Colors.black.withValues(alpha: 0.04),
                           Colors.white.withValues(
-                              alpha: CouchColors.current.brightness ==
+                              alpha: LoafColors.current.brightness ==
                                       Brightness.light
                                   ? 0.04
                                   : 0.03),
@@ -1623,8 +1623,8 @@ class _MacArrowKeyState extends State<_MacArrowKey> {
                     painter: _ArrowTrianglePainter(
                       direction: widget.direction,
                       color: _down
-                          ? CouchColors.appleBlue
-                          : CouchColors.onKeycap.withValues(alpha: 0.88),
+                          ? LoafColors.appleBlue
+                          : LoafColors.onKeycap.withValues(alpha: 0.88),
                     ),
                   ),
                 ),

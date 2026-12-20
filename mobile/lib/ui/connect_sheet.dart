@@ -8,10 +8,10 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../app/state.dart';
 import '../app/theme.dart';
 import '../protocol/models.dart';
-import '../transport/couchpad_client.dart';
+import '../transport/loaf_client.dart';
 
 class ConnectSheet extends StatefulWidget {
-  final CouchPadController controller;
+  final LoafController controller;
 
   const ConnectSheet({super.key, required this.controller});
 
@@ -113,9 +113,9 @@ class _ConnectSheetState extends State<ConnectSheet> {
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
       decoration: BoxDecoration(
-        color: CouchColors.bgPanel,
+        color: LoafColors.bgPanel,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        border: Border(top: BorderSide(color: CouchColors.borderStrong)),
+        border: Border(top: BorderSide(color: LoafColors.borderStrong)),
       ),
       padding: EdgeInsets.fromLTRB(20, 0, 20, 22 + bottomInset),
       child: Column(
@@ -148,7 +148,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                       width: 38,
                       height: 4.5,
                       decoration: BoxDecoration(
-                        color: CouchColors.borderStrong,
+                        color: LoafColors.borderStrong,
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -159,7 +159,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                       Text(
                         '设备与触控板',
                         style: TextStyle(
-                          color: CouchColors.textPrimary,
+                          color: LoafColors.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
@@ -173,7 +173,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                           child: Icon(
                             lc.LucideIcons.qrCode,
                             size: 14,
-                            color: CouchColors.appleBlue,
+                            color: LoafColors.appleBlue,
                           ),
                         ),
                         child: const Text('扫码配对新电脑'),
@@ -204,21 +204,21 @@ class _ConnectSheetState extends State<ConnectSheet> {
                     Row(
                       children: [
                         _finishChip(
-                          CouchFinish.system,
+                          LoafFinish.system,
                           '跟随',
                           const Color(0xFF6E727A),
                           const Color(0xFFE3E4E5),
                         ),
                         const SizedBox(width: 8),
                         _finishChip(
-                          CouchFinish.spaceBlack,
+                          LoafFinish.spaceBlack,
                           '深空黑',
                           const Color(0xFF1E1E24),
                           const Color(0xFF35353E),
                         ),
                         const SizedBox(width: 8),
                         _finishChip(
-                          CouchFinish.silver,
+                          LoafFinish.silver,
                           '经典银',
                           const Color(0xFFE3E4E5),
                           const Color(0xFF2C2C2E),
@@ -259,7 +259,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 VoiceTriggerMode.holdKey =>
                   '适配电脑按住说话型快捷键：按住期间保持按键按下，松手释放。',
               },
-              style: TextStyle(color: CouchColors.textSecondary, fontSize: 11.5),
+              style: TextStyle(color: LoafColors.textSecondary, fontSize: 11.5),
             ),
             if (widget.controller.voiceSource == VoiceInputSource.macMic &&
                 widget.controller.macAudioInputs.isNotEmpty) ...[
@@ -289,13 +289,13 @@ class _ConnectSheetState extends State<ConnectSheet> {
                   ),
                   decoration: BoxDecoration(
                     color: isCurrent
-                        ? CouchColors.appleBlue.withValues(alpha: 0.12)
-                        : CouchColors.bgCanvas,
+                        ? LoafColors.appleBlue.withValues(alpha: 0.12)
+                        : LoafColors.bgCanvas,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isCurrent
-                          ? CouchColors.appleBlue.withValues(alpha: 0.55)
-                          : CouchColors.borderSubtle,
+                          ? LoafColors.appleBlue.withValues(alpha: 0.55)
+                          : LoafColors.borderSubtle,
                     ),
                   ),
                   child: Row(
@@ -303,7 +303,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                       Icon(
                         lc.LucideIcons.laptop,
                         size: 16,
-                        color: CouchColors.textPrimary,
+                        color: LoafColors.textPrimary,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -319,7 +319,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                               Text(
                                 d.name.isEmpty ? 'MacBook' : d.name,
                                 style: TextStyle(
-                                  color: CouchColors.textPrimary,
+                                  color: LoafColors.textPrimary,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -327,7 +327,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                               Text(
                                 '${d.host}:${d.port} · USB ${d.usbPort}',
                                 style: TextStyle(
-                                  color: CouchColors.textSecondary,
+                                  color: LoafColors.textSecondary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -341,7 +341,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                           child: Icon(
                             lc.LucideIcons.check,
                             size: 15,
-                            color: CouchColors.appleBlue,
+                            color: LoafColors.appleBlue,
                           ),
                         ),
                       IconButton(
@@ -362,7 +362,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                         icon: Icon(
                           lc.LucideIcons.trash2,
                           size: 14,
-                          color: CouchColors.textMuted,
+                          color: LoafColors.textMuted,
                         ),
                       ),
                     ],
@@ -394,7 +394,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 ConnectionMode.usbOnly => '使用数据线连接 Mac，首次插线请在 iPhone 上点击信任此电脑。',
                 ConnectionMode.lanOnly => '直连 Mac 局域网（支持普通 Wi-Fi 或 Tailscale）。',
               },
-              style: TextStyle(color: CouchColors.textSecondary, fontSize: 12),
+              style: TextStyle(color: LoafColors.textSecondary, fontSize: 12),
             ),
             ListenableBuilder(
               listenable: widget.controller,
@@ -408,7 +408,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                             ? '${c.hostName} · ${c.activeChannelLabel} 已连接'
                             : c.statusDetail,
                         style: TextStyle(
-                          color: CouchColors.textPrimary,
+                          color: LoafColors.textPrimary,
                           fontSize: 13,
                         ),
                       ),
@@ -423,7 +423,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
               },
             ),
             if (_error != null)
-              Text(_error!, style: TextStyle(color: CouchColors.appleRed)),
+              Text(_error!, style: TextStyle(color: LoafColors.appleRed)),
             _labeledInput(_nameCtrl, '电脑自定义名称', '例如：我的 MacBook Pro'),
             const SizedBox(height: 10),
             Row(
@@ -471,7 +471,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 Text(
                   '灵敏度',
                   style: TextStyle(
-                    color: CouchColors.textSecondary,
+                    color: LoafColors.textSecondary,
                     fontSize: 13,
                   ),
                 ),
@@ -494,7 +494,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                     '${_sensitivity.toStringAsFixed(1)}x',
                     textAlign: TextAlign.right,
                     style: TextStyle(
-                      color: CouchColors.textPrimary,
+                      color: LoafColors.textPrimary,
                       fontSize: 12,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -508,7 +508,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 Text(
                   'Mac 自然滚动方向',
                   style: TextStyle(
-                    color: CouchColors.textSecondary,
+                    color: LoafColors.textSecondary,
                     fontSize: 13,
                   ),
                 ),
@@ -539,7 +539,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
   }
 
   Widget _finishChip(
-    CouchFinish finish,
+    LoafFinish finish,
     String label,
     Color bodyColor,
     Color keyColor,
@@ -557,13 +557,13 @@ class _ConnectSheetState extends State<ConnectSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: active
-                ? CouchColors.appleBlue.withValues(alpha: 0.14)
-                : CouchColors.bgCanvas.withValues(alpha: 0.5),
+                ? LoafColors.appleBlue.withValues(alpha: 0.14)
+                : LoafColors.bgCanvas.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: active
-                  ? CouchColors.appleBlue.withValues(alpha: 0.75)
-                  : CouchColors.borderSubtle,
+                  ? LoafColors.appleBlue.withValues(alpha: 0.75)
+                  : LoafColors.borderSubtle,
             ),
           ),
           child: Row(
@@ -580,7 +580,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                     colors: [bodyColor, keyColor],
                   ),
                   border: Border.all(
-                    color: CouchColors.borderStrong,
+                    color: LoafColors.borderStrong,
                     width: 0.8,
                   ),
                 ),
@@ -590,8 +590,8 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 label,
                 style: TextStyle(
                   color: active
-                      ? CouchColors.appleBlue
-                      : CouchColors.textPrimary,
+                      ? LoafColors.appleBlue
+                      : LoafColors.textPrimary,
                   fontSize: 12,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 ),
@@ -618,19 +618,19 @@ class _ConnectSheetState extends State<ConnectSheet> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active
-                ? CouchColors.appleBlue.withValues(alpha: 0.16)
-                : CouchColors.bgCanvas,
+                ? LoafColors.appleBlue.withValues(alpha: 0.16)
+                : LoafColors.bgCanvas,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: active
-                  ? CouchColors.appleBlue.withValues(alpha: 0.75)
-                  : CouchColors.borderSubtle,
+                  ? LoafColors.appleBlue.withValues(alpha: 0.75)
+                  : LoafColors.borderSubtle,
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: active ? CouchColors.appleBlue : CouchColors.textSecondary,
+              color: active ? LoafColors.appleBlue : LoafColors.textSecondary,
               fontSize: 12.5,
               fontWeight: active ? FontWeight.w600 : FontWeight.w500,
             ),
@@ -654,19 +654,19 @@ class _ConnectSheetState extends State<ConnectSheet> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active
-                ? CouchColors.appleBlue.withValues(alpha: 0.14)
-                : CouchColors.bgCanvas.withValues(alpha: 0.5),
+                ? LoafColors.appleBlue.withValues(alpha: 0.14)
+                : LoafColors.bgCanvas.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: active
-                  ? CouchColors.appleBlue.withValues(alpha: 0.75)
-                  : CouchColors.borderSubtle,
+                  ? LoafColors.appleBlue.withValues(alpha: 0.75)
+                  : LoafColors.borderSubtle,
             ),
           ),
           child: Text(
             text,
             style: TextStyle(
-              color: active ? CouchColors.appleBlue : CouchColors.textPrimary,
+              color: active ? LoafColors.appleBlue : LoafColors.textPrimary,
               fontSize: 12,
               fontWeight: active ? FontWeight.w700 : FontWeight.w500,
             ),
@@ -687,19 +687,19 @@ class _ConnectSheetState extends State<ConnectSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: active
-              ? CouchColors.orange.withValues(alpha: 0.16)
-              : CouchColors.bgCanvas.withValues(alpha: 0.5),
+              ? LoafColors.orange.withValues(alpha: 0.16)
+              : LoafColors.bgCanvas.withValues(alpha: 0.5),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: active
-                ? CouchColors.orange.withValues(alpha: 0.75)
-                : CouchColors.borderSubtle,
+                ? LoafColors.orange.withValues(alpha: 0.75)
+                : LoafColors.borderSubtle,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: active ? CouchColors.orange : CouchColors.textSecondary,
+            color: active ? LoafColors.orange : LoafColors.textSecondary,
             fontSize: 11,
             fontWeight: active ? FontWeight.w600 : FontWeight.w500,
           ),
@@ -723,19 +723,19 @@ class _ConnectSheetState extends State<ConnectSheet> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active
-                ? CouchColors.appleBlue.withValues(alpha: 0.16)
-                : CouchColors.bgCanvas,
+                ? LoafColors.appleBlue.withValues(alpha: 0.16)
+                : LoafColors.bgCanvas,
             borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: active
-                  ? CouchColors.appleBlue.withValues(alpha: 0.7)
-                  : CouchColors.borderSubtle,
+                  ? LoafColors.appleBlue.withValues(alpha: 0.7)
+                  : LoafColors.borderSubtle,
             ),
           ),
           child: Text(
             text,
             style: TextStyle(
-              color: active ? CouchColors.appleBlue : CouchColors.textSecondary,
+              color: active ? LoafColors.appleBlue : LoafColors.textSecondary,
               fontSize: 11.5,
               fontWeight: active ? FontWeight.w600 : FontWeight.w500,
             ),
@@ -749,7 +749,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
     return Text(
       text,
       style: TextStyle(
-        color: CouchColors.textMuted,
+        color: LoafColors.textMuted,
         fontSize: 11,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.3,
@@ -769,7 +769,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
         Text(
           label,
           style: TextStyle(
-            color: CouchColors.textSecondary,
+            color: LoafColors.textSecondary,
             fontSize: 11,
             fontWeight: FontWeight.w500,
           ),
@@ -819,7 +819,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
-        foregroundColor: CouchColors.textPrimary,
+        foregroundColor: LoafColors.textPrimary,
         title: const Text('扫描电脑端配对二维码', style: TextStyle(fontSize: 15)),
       ),
       body: MobileScanner(onDetect: _onDetect),

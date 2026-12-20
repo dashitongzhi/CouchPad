@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../protocol/models.dart';
-import '../transport/couchpad_client.dart';
+import '../transport/loaf_client.dart';
 import '../utils/bento_grid.dart';
 import 'theme.dart';
 
@@ -14,12 +14,12 @@ enum VoiceInputSource { macMic, phoneMic }
 
 enum VoiceTriggerMode { tapToggle, holdToggle, holdKey }
 
-class CouchPadController extends ChangeNotifier {
+class LoafController extends ChangeNotifier {
   static const MethodChannel _speechMethod = MethodChannel(
-    'com.kral.couchpad/speech',
+    'com.kral.loaf/speech',
   );
   static const EventChannel _speechEvents = EventChannel(
-    'com.kral.couchpad/speech_events',
+    'com.kral.loaf/speech_events',
   );
 
   static const _kHost = 'cp_host';
@@ -42,7 +42,7 @@ class CouchPadController extends ChangeNotifier {
   static const _kSavedDevices = 'cp_saved_devices_v1';
   static const _kImeHeight = 'cp_ime_height_v1';
 
-  late final CouchPadClient _client;
+  late final LoafClient _client;
 
   String host = '';
   int lanPort = 19420;
@@ -60,7 +60,7 @@ class CouchPadController extends ChangeNotifier {
   double deckSplitRatio =
       0.54; // 0.30..0.72 draggable split between keyboard & trackpad
   double measuredImeHeight = 346.0;
-  CouchFinish finish = CouchFinish.spaceBlack;
+  LoafFinish finish = LoafFinish.spaceBlack;
   VoiceInputSource voiceSource = VoiceInputSource.macMic;
   VoiceTriggerMode voiceTriggerMode = VoiceTriggerMode.tapToggle;
   DateTime? _voiceHoldStartedAt;
@@ -94,8 +94,8 @@ class CouchPadController extends ChangeNotifier {
   bool lastToastIsError = false;
   int toastSeq = 0;
 
-  CouchPadController() {
-    _client = CouchPadClient(
+  LoafController() {
+    _client = LoafClient(
       onStatusChanged: (s, ch, detail) {
         if (activeChannel != ch) rttMs = null;
         status = s;
@@ -283,11 +283,11 @@ class CouchPadController extends ChangeNotifier {
     );
     final finishName = prefs.getString(_kFinish) ?? 'system';
     finish = switch (finishName) {
-      'silver' => CouchFinish.silver,
-      'spaceBlack' => CouchFinish.spaceBlack,
-      _ => CouchFinish.system,
+      'silver' => LoafFinish.silver,
+      'spaceBlack' => LoafFinish.spaceBlack,
+      _ => LoafFinish.system,
     };
-    CouchColors.applyFinish(finish);
+    LoafColors.applyFinish(finish);
     final vs = prefs.getString(_kVoiceSource) ?? 'macMic';
     voiceSource = vs == 'phoneMic'
         ? VoiceInputSource.phoneMic
@@ -538,23 +538,23 @@ class CouchPadController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setFinish(CouchFinish next) async {
+  Future<void> setFinish(LoafFinish next) async {
     if (finish == next) return;
     finish = next;
-    CouchColors.applyFinish(next);
+    LoafColors.applyFinish(next);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     final raw = switch (next) {
-      CouchFinish.system => 'system',
-      CouchFinish.silver => 'silver',
-      CouchFinish.spaceBlack => 'spaceBlack',
+      LoafFinish.system => 'system',
+      LoafFinish.silver => 'silver',
+      LoafFinish.spaceBlack => 'spaceBlack',
     };
     await prefs.setString(_kFinish, raw);
   }
 
   void onPlatformBrightnessChanged() {
-    if (finish == CouchFinish.system) {
-      CouchColors.applyFinish(CouchFinish.system);
+    if (finish == LoafFinish.system) {
+      LoafColors.applyFinish(LoafFinish.system);
       notifyListeners();
     }
   }

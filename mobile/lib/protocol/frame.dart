@@ -46,7 +46,7 @@ class RawFrame {
   }
 }
 
-/// Compute lowercase hex HMAC-SHA256(key = token, msg = nonce) matching Rust `couchpad-protocol`.
+/// Compute lowercase hex HMAC-SHA256(key = token, msg = nonce) matching Rust `loaf-protocol`.
 String computeHmacHex(String token, String nonce) {
   final hmac = Hmac(sha256, utf8.encode(token));
   return hmac.convert(utf8.encode(nonce)).toString();

@@ -1,8 +1,8 @@
-# CouchPad Agent 配置指南
+# Loaf Agent 配置指南
 
 > **平台优先级**：本项目核心聚焦 **macOS 电脑端 + iOS 手机端** 深度体验；Windows 与 Android 列入未来计划（Roadmap），日常开发与验证无需投入 Windows / Android 构建调试。
 
-本项目电脑端所有快捷按钮均由 [`desktop/config.yaml`](desktop/config.yaml) 声明式驱动（菜单栏应用 `CouchPad.app` 通过符号链接共享同一配置），且守护进程内置 `notify` 文件监听，**修改保存后 250ms 内自动热重载并实时同步到手机端**，无需重启或重编 App。
+本项目电脑端所有快捷按钮均由 [`desktop/config.yaml`](desktop/config.yaml) 声明式驱动（菜单栏应用 `Loaf.app` 通过符号链接共享同一配置），且守护进程内置 `notify` 文件监听，**修改保存后 250ms 内自动热重载并实时同步到手机端**，无需重启或重编 App。
 
 ## 给 Agent 修改快捷键的步骤
 
@@ -10,7 +10,7 @@
 2. 在 `groups` 下增删改 `items`（每个 `id` 需全局唯一）；
 3. 运行校验确认无语法错误：
    ```bash
-   cd desktop && ./target/release/couchpad-daemon --validate
+   cd desktop && ./target/release/loaf-daemon --validate
    ```
 
 ## 支持的动作类型（`action.type`）

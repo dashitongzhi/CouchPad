@@ -40,7 +40,7 @@ enum SidebarTab: String, CaseIterable, Identifiable {
     }
 }
 
-final class CouchPadStore: ObservableObject {
+final class LoafStore: ObservableObject {
     @Published var isRunning: Bool = false
     @Published var lastExitCode: Int32? = nil
     @Published var activeSessions: Int = 0
@@ -89,7 +89,7 @@ final class CouchPadStore: ObservableObject {
 }
 
 struct ControlCenterView: View {
-    @ObservedObject var store: CouchPadStore
+    @ObservedObject var store: LoafStore
     @State private var selectedTab: SidebarTab = .overview
     @State private var copiedAddress = false
 
@@ -116,7 +116,7 @@ struct ControlCenterView: View {
                             .fill(store.isRunning ? Color.accentColor : Color.secondary)
                     )
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("CouchPad")
+                    Text("Loaf")
                         .font(.system(size: 15, weight: .semibold))
                     HStack(spacing: 5) {
                         Circle()
@@ -337,7 +337,7 @@ struct ControlCenterView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("登录时自动启动")
                                 .font(.system(size: 13, weight: .medium))
-                            Text(store.loginNeedsApproval ? "需要在「系统设置 → 通用 → 登录项」中允许 CouchPad" : "开机后自动在菜单栏运行，无需手动启动服务")
+                            Text(store.loginNeedsApproval ? "需要在「系统设置 → 通用 → 登录项」中允许 Loaf" : "开机后自动在菜单栏运行，无需手动启动服务")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }

@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/couchpad-protocol",
-    "crates/couchpad-input",
-    "crates/couchpad-transport",
-    "crates/couchpad-daemon",
+    "crates/loaf-protocol",
+    "crates/loaf-input",
+    "crates/loaf-transport",
+    "crates/loaf-daemon",
 ]
 
 [workspace.package]

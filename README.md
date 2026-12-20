@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="assets/icon/couchpad-icon-b-1024.png" width="96" height="96" alt="CouchPad Icon" style="border-radius: 22px;" />
-  <h1>CouchPad</h1>
+  <img src="assets/icon/loaf-icon-b-1024.png" width="96" height="96" alt="Loaf Icon" style="border-radius: 22px;" />
+  <h1>Loaf</h1>
   <p><strong>给 ADE 补上最后一块补丁</strong></p>
   <p>零公网中转、超低延迟的手机遥控 MacBook 控制台 — 将你的 iPhone 变成一块自带 4×3 自定义快捷键区的 Force Touch 触控板</p>
   <p>
@@ -22,7 +22,7 @@
 支持 **深空黑** 与 **经典银** 两套 MacBook Pro 硬件外观一键切换，三栏同构开发者键盘（顶排双 `2×1` 主键 + 下方 8 个 `1×1` 标准键 + 底部 Mac 物理功能行）与对称圆角 Force Touch 触控板设计：
 
 <p align="center">
-  <img src="assets/screenshots/couchpad-v020-preview.png" width="760" alt="CouchPad v0.2.0 Space Black & Classic Silver UI Preview" />
+  <img src="assets/screenshots/loaf-v020-preview.png" width="760" alt="Loaf v0.2.0 Space Black & Classic Silver UI Preview" />
 </p>
 
 ---
@@ -62,24 +62,24 @@
 
 - **无感优先级切换（`USB → AWDL 近场无线 → LAN → BLE 备用`）**：新通道通过 HMAC 挑战应答鉴权后平滑接管，不会在握手失败时打断当前连接；手机端切换任意连接模式即点即生效，iPhone 锁屏唤醒后 0.65 秒内快速探活并秒连恢复。
 - **智能过滤代理 TUN / 虚拟网卡**：自动排除 Clash/VPN 的 `utun*`、`198.18.0.0/15` 与 Link-Local 虚拟接口，精准锁定真实物理局域网 IP 写入二维码并用于 mDNS 广播。
-- **AWDL 类 AirDrop 近场直连**：基于 Apple `Network.framework`（`includePeerToPeer = true`）发现并优先连接 Mac 的 `CouchPad-AWDL` 桥接服务，绕开路由器 AP 隔离，无需走 AirDrop 文件分享弹窗。
+- **AWDL 类 AirDrop 近场直连**：基于 Apple `Network.framework`（`includePeerToPeer = true`）发现并优先连接 Mac 的 `Loaf-AWDL` 桥接服务，绕开路由器 AP 隔离，无需走 AirDrop 文件分享弹窗。
 - **USB 零延迟直连**：基于 macOS 系统级 `usbmuxd` 自动监听插拔并直通 iPhone 本地端口，延迟 `< 1 ms`。
-- **macOS 原生控制中心与菜单栏应用（`CouchPad.app`）**：内置 SwiftUI 三分区可视化控制中心（连接与配对 / 触控与服务设置 / 快捷键与实时日志），支持内嵌可扫二维码、一键复制局域网地址、可视化滑块调节指针灵敏度/自然滚动/端口/mDNS/USB/BLE 开关、辅助功能授权检测与自动重启生效、开机自启（`SMAppService`），且优先使用 Apple Development 证书签名避免升级掉权限。
+- **macOS 原生控制中心与菜单栏应用（`Loaf.app`）**：内置 SwiftUI 三分区可视化控制中心（连接与配对 / 触控与服务设置 / 快捷键与实时日志），支持内嵌可扫二维码、一键复制局域网地址、可视化滑块调节指针灵敏度/自然滚动/端口/mDNS/USB/BLE 开关、辅助功能授权检测与自动重启生效、开机自启（`SMAppService`），且优先使用 Apple Development 证书签名避免升级掉权限。
 
 ---
 
 ## 快速开始（macOS + iOS）
 
-> **说明**：CouchPad 当前主力支持 **macOS（13.0+）电脑端 + iOS 手机端**。你可以直接下载预编译包或从源码一键构建。
+> **说明**：Loaf 当前主力支持 **macOS（13.0+）电脑端 + iOS 手机端**。你可以直接下载预编译包或从源码一键构建。
 
 ### 方式一：下载预编译安装包
 
-前往 [GitHub Releases](https://github.com/dashitongzhi/CouchPad/releases/latest) 下载：
+前往 [GitHub Releases](https://github.com/dashitongzhi/Loaf/releases/latest) 下载：
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| **macOS（电脑端）** | `CouchPad-macOS-arm64.dmg` / `CouchPad.app` | 拖入「应用程序」打开；在菜单栏点击图标授予**辅助功能**权限，打开「显示配对二维码…」供 iPhone 扫码 |
-| **iOS（手机端）** | `CouchPad-iOS.ipa` | 使用 AltStore / SideStore / Sideloadly 签名安装，或按下方用 Xcode 直接装入真机 |
+| **macOS（电脑端）** | `Loaf-macOS-arm64.dmg` / `Loaf.app` | 拖入「应用程序」打开；在菜单栏点击图标授予**辅助功能**权限，打开「显示配对二维码…」供 iPhone 扫码 |
+| **iOS（手机端）** | `Loaf-iOS.ipa` | 使用 AltStore / SideStore / Sideloadly 签名安装，或按下方用 Xcode 直接装入真机 |
 
 ### 方式二：从源码构建部署
 
@@ -88,17 +88,17 @@
 前置依赖：[Rust toolchain](https://rustup.rs/)、Xcode Command Line Tools（`swiftc`）。
 
 ```bash
-# 一键构建包含守护进程、AWDL 桥接与菜单栏图标的完整 CouchPad.app
+# 一键构建包含守护进程、AWDL 桥接与菜单栏图标的完整 Loaf.app
 ./desktop/scripts/release-macos.sh
-open dist/macos/CouchPad.app
+open dist/macos/Loaf.app
 ```
 
 也可直接在终端运行守护进程调试（首次启动自动生成 `desktop/config.yaml` 并在终端打印配对二维码）：
 
 ```bash
 cd desktop
-swiftc -O crates/couchpad-transport/swift/awdl_bridge.swift -o target/release/couchpad-awdl-bridge
-cargo run --release --bin couchpad-daemon
+swiftc -O crates/loaf-transport/swift/awdl_bridge.swift -o target/release/loaf-awdl-bridge
+cargo run --release --bin loaf-daemon
 ```
 
 #### 2. 构建并覆盖安装 iPhone 端
@@ -123,7 +123,7 @@ xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneo
 编辑 `desktop/config.yaml` 保存后 **250ms 内自动热重载并同步到手机**，支持 `open_url`、`hotkey`、`shell`（仅本机按 ID 执行，命令文本绝不下发手机端）、`media` 四类动作。修改后可用以下命令校验语法：
 
 ```bash
-cd desktop && ./target/release/couchpad-daemon --validate
+cd desktop && ./target/release/loaf-daemon --validate
 ```
 
 如果你使用 AI Coding Agent（Claude Code / Codex / Antigravity 等），直接让它阅读仓库根目录的 [AGENTS.md](AGENTS.md) 即可自动帮你增删改快捷键配置。完整协议与架构详见 [docs/DESIGN.md](docs/DESIGN.md)。
@@ -133,17 +133,17 @@ cd desktop && ./target/release/couchpad-daemon --validate
 ## 目录结构
 
 ```text
-CouchPad/
+Loaf/
 ├── desktop/                     # Rust 桌面守护进程 Workspace
 │   ├── crates/
-│   │   ├── couchpad-protocol/   # 二进制+JSON 混合帧协议 & HMAC-SHA256 鉴权
-│   │   ├── couchpad-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows 输入注入
-│   │   ├── couchpad-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
-│   │   └── couchpad-daemon/     # 主守护进程、config.yaml 热重载、会话管理
+│   │   ├── loaf-protocol/   # 二进制+JSON 混合帧协议 & HMAC-SHA256 鉴权
+│   │   ├── loaf-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows 输入注入
+│   │   ├── loaf-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
+│   │   └── loaf-daemon/     # 主守护进程、config.yaml 热重载、会话管理
 │   ├── scripts/
 │   │   ├── ControlCenterView.swift  # macOS 原生 SwiftUI 控制中心界面
 │   │   ├── Tray.swift               # 菜单栏常驻应用、守护进程管理与配置安全写回
-│   │   ├── release-macos.sh         # 一键打包并签名 CouchPad.app
+│   │   ├── release-macos.sh         # 一键打包并签名 Loaf.app
 │   │   └── android-usb.sh           # Android adb reverse 辅助脚本
 │   └── config.example.yaml          # 三栏标准模板 + 向右无限扩展自定义栏目模板
 ├── mobile/                      # Flutter 客户端（iOS / Android）

@@ -9,7 +9,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>CouchPad</string>
+	<string>Loaf</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -17,7 +17,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>couchpad</string>
+	<string>loaf</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -56,17 +56,17 @@
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>CouchPad 需要本地网络权限，用于直连局域网或近场点对点（AWDL）发现您的电脑。</string>
+	<string>Loaf 需要本地网络权限，用于直连局域网或近场点对点（AWDL）发现您的电脑。</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_couchpad._tcp</string>
+		<string>_loaf._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>CouchPad 需要相机权限，用于扫描电脑端终端显示的配对二维码。</string>
+	<string>Loaf 需要相机权限，用于扫描电脑端终端显示的配对二维码。</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>CouchPad 需要麦克风权限，用于使用手机麦克风实时语音输入并发送到 Mac。</string>
+	<string>Loaf 需要麦克风权限，用于使用手机麦克风实时语音输入并发送到 Mac。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>CouchPad 需要语音识别权限，用于将手机语音转写为文字并直接输入到 Mac。</string>
+	<string>Loaf 需要语音识别权限，用于将手机语音转写为文字并直接输入到 Mac。</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

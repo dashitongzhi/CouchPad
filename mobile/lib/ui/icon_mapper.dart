@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Looks up a built-in Lucide icon by name (case-insensitive). Returns null if not found.
-IconData? mapCouchIconOrNull(String name) {
+IconData? mapLoafIconOrNull(String name) {
   switch (name.trim().toLowerCase()) {
     // Voice & Audio
     case 'mic':
@@ -327,7 +327,7 @@ IconData? mapCouchIconOrNull(String name) {
   }
 }
 
-IconData mapCouchIcon(String name) => mapCouchIconOrNull(name) ?? LucideIcons.zap;
+IconData mapLoafIcon(String name) => mapLoafIconOrNull(name) ?? LucideIcons.zap;
 
 bool _looksLikeCustomGlyphOrEmoji(String raw) {
   final s = raw.trim();
@@ -340,8 +340,8 @@ bool _looksLikeCustomGlyphOrEmoji(String raw) {
 
 /// Renders either a built-in Lucide icon or a custom Emoji / short glyph directly
 /// from config.yaml's `icon` field (e.g. `icon: "🚀"`, `icon: "🤖"`, `icon: "AI"`).
-Widget buildCouchIcon(String name, {required double size, Color? color}) {
-  final builtIn = mapCouchIconOrNull(name);
+Widget buildLoafIcon(String name, {required double size, Color? color}) {
+  final builtIn = mapLoafIconOrNull(name);
   if (builtIn != null) {
     return Icon(builtIn, size: size, color: color);
   }

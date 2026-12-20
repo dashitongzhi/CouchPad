@@ -584,9 +584,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
               child: CustomPaint(
                 foregroundPainter: _MacTrackpadChamferPainter(
                   shape: squircleShape,
-                  isSilver: CouchColors.current.brightness == Brightness.light,
+                  isSilver: LoafColors.current.brightness == Brightness.light,
                   isDragging: isDragging,
-                  dragColor: CouchColors.orange,
+                  dragColor: LoafColors.orange,
                 ),
                 child: Container(
                   width: double.infinity,
@@ -596,8 +596,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        CouchColors.trackpadGlassTop,
-                        CouchColors.trackpadGlassBottom,
+                        LoafColors.trackpadGlassTop,
+                        LoafColors.trackpadGlassBottom,
                       ],
                     ),
                   ),
@@ -613,11 +613,11 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               stops: const [0.0, 0.38, 0.72, 1.0],
                               colors: [
                                 Colors.white.withValues(
-                                  alpha: CouchColors.glassSheenOpacity,
+                                  alpha: LoafColors.glassSheenOpacity,
                                 ),
                                 Colors.white.withValues(
                                   alpha:
-                                      CouchColors.current.brightness ==
+                                      LoafColors.current.brightness ==
                                           Brightness.light
                                       ? 0.08
                                       : 0.018,
@@ -639,7 +639,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               colors: [
                                 Colors.white.withValues(
                                   alpha:
-                                      CouchColors.current.brightness ==
+                                      LoafColors.current.brightness ==
                                           Brightness.light
                                       ? 0.10
                                       : 0.03,
@@ -663,7 +663,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.black.withValues(
-                                  alpha: CouchColors.glassRecessOpacity,
+                                  alpha: LoafColors.glassRecessOpacity,
                                 ),
                                 Colors.transparent,
                               ],
@@ -676,7 +676,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                           child: Text(
                             '未连接电脑',
                             style: TextStyle(
-                              color: CouchColors.textMuted,
+                              color: LoafColors.textMuted,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                             ),
@@ -699,16 +699,16 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: CouchColors.hudPillBg,
+                                      color: LoafColors.hudPillBg,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                        color: CouchColors.borderStrong,
+                                        color: LoafColors.borderStrong,
                                       ),
                                     ),
                                     child: Text(
                                       _hudLabel!,
                                       style: TextStyle(
-                                        color: CouchColors.textPrimary,
+                                        color: LoafColors.textPrimary,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         letterSpacing: 0.2,

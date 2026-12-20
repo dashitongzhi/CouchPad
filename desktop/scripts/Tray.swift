@@ -5,16 +5,16 @@ import SwiftUI
 
 final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("CouchPad")
+        .appendingPathComponent("Loaf")
     private let logsFolder = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Logs/CouchPad")
+        .appendingPathComponent("Logs/Loaf")
     private var child: Process?
     private var logPipe: Pipe?
     private var logBuffer = ""
     private var activeSessions = 0
     private var lastClientLabel = ""
 
-    private let store = CouchPadStore()
+    private let store = LoafStore()
     private var controlWindow: NSWindow?
     private var lastTrusted = AXIsProcessTrusted()
     private var axPollTimer: Timer?
@@ -35,7 +35,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
     private var bleEnabled: Bool { FileManager.default.fileExists(atPath: marker.path) }
 
     private var configURL: URL {
-        if let env = ProcessInfo.processInfo.environment["COUCHPAD_CONFIG"], !env.isEmpty {
+        if let env = ProcessInfo.processInfo.environment["LOAF_CONFIG"], !env.isEmpty {
             return URL(fileURLWithPath: env)
         }
         return folder.appendingPathComponent("config.yaml")
@@ -54,7 +54,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         menu.delegate = self
         menu.autoenablesItems = false
 
-        openPanel.title = "打开 CouchPad 控制中心…"
+        openPanel.title = "打开 Loaf 控制中心…"
         openPanel.action = #selector(openControlCenter)
         openPanel.target = self
         openPanel.keyEquivalent = ","
@@ -106,7 +106,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         menu.addItem(login)
 
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出 CouchPad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "退出 Loaf", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         item.menu = menu
         start()
@@ -155,7 +155,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         store.onRefreshAll = { [weak self] in self?.refreshStoreSnapshot() }
         store.onSaveConfig = { [weak self] cfg in
             guard let self else {
-                return .failure(NSError(domain: "CouchPad", code: 1, userInfo: [NSLocalizedDescriptionKey: "应用状态不可用"]))
+                return .failure(NSError(domain: "Loaf", code: 1, userInfo: [NSLocalizedDescriptionKey: "应用状态不可用"]))
             }
             return self.saveEditableConfig(cfg)
         }
@@ -168,7 +168,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         if controlWindow == nil {
             let hosting = NSHostingController(rootView: ControlCenterView(store: store))
             let win = NSWindow(contentViewController: hosting)
-            win.title = "CouchPad 控制中心"
+            win.title = "Loaf 控制中心"
             win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             win.setContentSize(NSSize(width: 780, height: 560))
             win.minSize = NSSize(width: 720, height: 500)
@@ -203,7 +203,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 
     private func refreshNetworkAndQRAsync() {
         let cfgPath = configURL.path
-        guard let daemonURL = Bundle.main.url(forAuxiliaryExecutable: "couchpad-daemon") else { return }
+        guard let daemonURL = Bundle.main.url(forAuxiliaryExecutable: "loaf-daemon") else { return }
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var host = ""
@@ -401,14 +401,14 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 
     private func saveEditableConfig(_ newCfg: EditableConfig) -> Result<String, Error> {
         guard (1024...65535).contains(newCfg.lanPort), (1024...65535).contains(newCfg.usbPort) else {
-            return .failure(NSError(domain: "CouchPad", code: 2, userInfo: [NSLocalizedDescriptionKey: "端口号需在 1024 到 65535 之间"]))
+            return .failure(NSError(domain: "Loaf", code: 2, userInfo: [NSLocalizedDescriptionKey: "端口号需在 1024 到 65535 之间"]))
         }
         guard newCfg.lanPort != newCfg.usbPort else {
-            return .failure(NSError(domain: "CouchPad", code: 3, userInfo: [NSLocalizedDescriptionKey: "局域网端口和 USB 端口不能相同"]))
+            return .failure(NSError(domain: "Loaf", code: 3, userInfo: [NSLocalizedDescriptionKey: "局域网端口和 USB 端口不能相同"]))
         }
         let target = resolvedConfigURL
         guard let raw = try? String(contentsOf: target, encoding: .utf8) else {
-            return .failure(NSError(domain: "CouchPad", code: 4, userInfo: [NSLocalizedDescriptionKey: "无法读取 config.yaml"]))
+            return .failure(NSError(domain: "Loaf", code: 4, userInfo: [NSLocalizedDescriptionKey: "无法读取 config.yaml"]))
         }
 
         let oldCfg = store.savedConfig
@@ -467,14 +467,14 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 
         let updated = outLines.joined(separator: "\n")
         let tmpFile = FileManager.default.temporaryDirectory
-            .appendingPathComponent("couchpad-validate-\(UUID().uuidString).yaml")
+            .appendingPathComponent("loaf-validate-\(UUID().uuidString).yaml")
         defer { try? FileManager.default.removeItem(at: tmpFile) }
 
         do {
             try updated.write(to: tmpFile, atomically: true, encoding: .utf8)
-            if let daemonURL = Bundle.main.url(forAuxiliaryExecutable: "couchpad-daemon") {
+            if let daemonURL = Bundle.main.url(forAuxiliaryExecutable: "loaf-daemon") {
                 if Self.runHelper(daemonURL, args: ["--validate", "--config", tmpFile.path]) == nil {
-                    return .failure(NSError(domain: "CouchPad", code: 5, userInfo: [NSLocalizedDescriptionKey: "配置校验未通过，未写入文件"]))
+                    return .failure(NSError(domain: "Loaf", code: 5, userInfo: [NSLocalizedDescriptionKey: "配置校验未通过，未写入文件"]))
                 }
             }
             try updated.write(to: target, atomically: true, encoding: .utf8)
@@ -504,17 +504,17 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         } else {
             symbolName = "rectangle.and.hand.point.up.left"
         }
-        let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: "CouchPad")
-            ?? NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "CouchPad")
+        let img = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Loaf")
+            ?? NSImage(systemSymbolName: "gamecontroller", accessibilityDescription: "Loaf")
         img?.isTemplate = true
         item.button?.image = img
         item.button?.appearsDisabled = !running
         if !trusted {
-            item.button?.toolTip = "CouchPad — 请点击菜单授予辅助功能权限"
+            item.button?.toolTip = "Loaf — 请点击菜单授予辅助功能权限"
         } else if activeSessions > 0 && !lastClientLabel.isEmpty {
-            item.button?.toolTip = "CouchPad — 已连接 \(lastClientLabel)"
+            item.button?.toolTip = "Loaf — 已连接 \(lastClientLabel)"
         } else {
-            item.button?.toolTip = running ? "CouchPad — 等待 iPhone 连接" : "CouchPad — 已停止"
+            item.button?.toolTip = running ? "Loaf — 等待 iPhone 连接" : "Loaf — 已停止"
         }
         syncStoreRuntimeState()
     }
@@ -523,12 +523,12 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         let running = child?.isRunning == true
         if running {
             if activeSessions > 0 && !lastClientLabel.isEmpty {
-                status.title = "CouchPad · 已连接 \(lastClientLabel)"
+                status.title = "Loaf · 已连接 \(lastClientLabel)"
             } else {
-                status.title = "CouchPad · 运行中（等待连接）"
+                status.title = "Loaf · 运行中（等待连接）"
             }
         } else {
-            status.title = "CouchPad · 已停止"
+            status.title = "Loaf · 已停止"
             if let child { status.title += " (退出码 \(child.terminationStatus))" }
         }
 
@@ -571,9 +571,9 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 
     @objc private func showPairing() {
         let alert = NSAlert()
-        alert.messageText = "使用 iPhone CouchPad 扫码配对"
+        alert.messageText = "使用 iPhone Loaf 扫码配对"
         alert.informativeText = "扫码一次自动记住 Mac，支持 USB 插线、AWDL 近场直连与局域网无缝切换。\n二维码含配对密钥，请勿外泄。"
-        if let daemonURL = Bundle.main.url(forAuxiliaryExecutable: "couchpad-daemon"),
+        if let daemonURL = Bundle.main.url(forAuxiliaryExecutable: "loaf-daemon"),
            let img = Self.buildQRImage(daemonURL: daemonURL, configPath: configURL.path, targetSize: 360) {
             let view = NSImageView(frame: NSMakeRect(0, 0, img.size.width, img.size.height))
             view.image = img
@@ -741,7 +741,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
             logPipe = pipe
 
             let process = Process()
-            process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "couchpad-daemon")
+            process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "loaf-daemon")
             process.currentDirectoryURL = folder
             var env = ProcessInfo.processInfo.environment
             env["NO_COLOR"] = "1"
@@ -785,7 +785,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 }
 
 @main
-enum CouchPadAppMain {
+enum LoafAppMain {
     static func main() {
         let app = NSApplication.shared
         let tray = Tray()

@@ -4,17 +4,17 @@ import 'package:lucide_icons_flutter/lucide_icons.dart' as lc;
 
 import '../app/state.dart';
 import '../app/theme.dart';
-import '../transport/couchpad_client.dart';
+import '../transport/loaf_client.dart';
 
-class CouchStatusBar extends StatelessWidget {
-  final CouchPadController controller;
+class LoafStatusBar extends StatelessWidget {
+  final LoafController controller;
   final bool editMode;
   final bool keyboardActive;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenEditor;
   final VoidCallback onOpenTextInput;
 
-  const CouchStatusBar({
+  const LoafStatusBar({
     super.key,
     required this.controller,
     this.editMode = false,
@@ -28,21 +28,21 @@ class CouchStatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final (dotColor, subtitle) = switch (controller.status) {
       ConnectionStatus.connected => (
-        CouchColors.appleGreen,
+        LoafColors.appleGreen,
         controller.rttMs != null
             ? '${controller.activeChannelLabel} · ${controller.rttMs} ms'
             : controller.activeChannelLabel,
       ),
       ConnectionStatus.listening => (
-        CouchColors.appleAmber,
+        LoafColors.appleAmber,
         controller.statusDetail.contains('配对失败')
             ? '请重新配对'
             : (controller.statusDetail.contains('唤醒') ? '唤醒重连中' : '等待连接'),
       ),
       ConnectionStatus.connecting ||
-      ConnectionStatus.authenticating => (CouchColors.appleBlue, '连接中'),
+      ConnectionStatus.authenticating => (LoafColors.appleBlue, '连接中'),
       ConnectionStatus.disconnected => (
-        CouchColors.appleRed,
+        LoafColors.appleRed,
         controller.token.isEmpty ? '扫码配对' : '未连接',
       ),
     };
@@ -72,9 +72,9 @@ class CouchStatusBar extends StatelessWidget {
                     height: 30,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
-                      color: CouchColors.statusPillBg,
+                      color: LoafColors.statusPillBg,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: CouchColors.borderSubtle),
+                      border: Border.all(color: LoafColors.borderSubtle),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -100,7 +100,7 @@ class CouchStatusBar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: CouchColors.textPrimary,
+                              color: LoafColors.textPrimary,
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               letterSpacing: -0.1,
@@ -111,7 +111,7 @@ class CouchStatusBar extends StatelessWidget {
                         Text(
                           subtitle,
                           style: TextStyle(
-                            color: CouchColors.textSecondary,
+                            color: LoafColors.textSecondary,
                             fontSize: 11,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
@@ -189,19 +189,19 @@ class _HeaderIconButton extends StatelessWidget {
             height: 30,
             decoration: BoxDecoration(
               color: active
-                  ? CouchColors.appleBlue.withValues(alpha: 0.18)
-                  : CouchColors.statusPillBg,
+                  ? LoafColors.appleBlue.withValues(alpha: 0.18)
+                  : LoafColors.statusPillBg,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: active
-                    ? CouchColors.appleBlue.withValues(alpha: 0.75)
-                    : CouchColors.borderSubtle,
+                    ? LoafColors.appleBlue.withValues(alpha: 0.75)
+                    : LoafColors.borderSubtle,
               ),
             ),
             child: Icon(
               icon,
               size: 14.5,
-              color: active ? CouchColors.appleBlue : CouchColors.textSecondary,
+              color: active ? LoafColors.appleBlue : LoafColors.textSecondary,
             ),
           ),
         ),

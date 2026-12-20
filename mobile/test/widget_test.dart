@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:couchpad/protocol/frame.dart';
-import 'package:couchpad/utils/accel.dart';
-import 'package:couchpad/utils/bento_grid.dart';
+import 'package:loaf/protocol/frame.dart';
+import 'package:loaf/utils/accel.dart';
+import 'package:loaf/utils/bento_grid.dart';
 
 void main() {
   test('binary mouse move frame matches 7-byte Rust wire format', () {

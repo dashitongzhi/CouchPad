@@ -10,24 +10,24 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
-  final controller = CouchPadController();
+  final controller = LoafController();
   await controller.init();
 
-  runApp(CouchPadApp(controller: controller));
+  runApp(LoafApp(controller: controller));
 }
 
-class CouchPadApp extends StatelessWidget {
-  final CouchPadController controller;
+class LoafApp extends StatelessWidget {
+  final LoafController controller;
 
-  const CouchPadApp({super.key, required this.controller});
+  const LoafApp({super.key, required this.controller});
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final isSilver = controller.finish == CouchFinish.silver;
-        CouchColors.applyFinish(controller.finish);
+        final isSilver = controller.finish == LoafFinish.silver;
+        LoafColors.applyFinish(controller.finish);
 
         SystemChrome.setSystemUIOverlayStyle(
           SystemUiOverlayStyle(
@@ -36,18 +36,18 @@ class CouchPadApp extends StatelessWidget {
                 isSilver ? Brightness.dark : Brightness.light,
             statusBarBrightness:
                 isSilver ? Brightness.light : Brightness.dark,
-            systemNavigationBarColor: CouchColors.bgCanvas,
+            systemNavigationBarColor: LoafColors.bgCanvas,
             systemNavigationBarIconBrightness:
                 isSilver ? Brightness.dark : Brightness.light,
           ),
         );
 
         return ShadApp(
-          title: 'CouchPad',
+          title: 'Loaf',
           debugShowCheckedModeBanner: false,
           themeMode: isSilver ? ThemeMode.light : ThemeMode.dark,
-          theme: buildCouchShadTheme(CouchFinish.silver),
-          darkTheme: buildCouchShadTheme(CouchFinish.spaceBlack),
+          theme: buildLoafShadTheme(LoafFinish.silver),
+          darkTheme: buildLoafShadTheme(LoafFinish.spaceBlack),
           home: RemotePage(controller: controller),
         );
       },

@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'package:couchpad/app/state.dart';
-import 'package:couchpad/protocol/frame.dart';
-import 'package:couchpad/transport/couchpad_client.dart';
+import 'package:loaf/app/state.dart';
+import 'package:loaf/protocol/frame.dart';
+import 'package:loaf/transport/loaf_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,8 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('BLE starts on request and accepts a fragmented handshake', () async {
-    const channel = MethodChannel('com.kral.couchpad/ble');
-    const events = EventChannel('com.kral.couchpad/ble_events');
+    const channel = MethodChannel('com.kral.loaf/ble');
+    const events = EventChannel('com.kral.loaf/ble_events');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final sent = <int>[];
@@ -33,7 +33,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     }
 
-    final c = CouchPadClient(
+    final c = LoafClient(
       onStatusChanged: (_, ch, msg) {},
       onRttUpdated: (_) {},
       onActionResult: (_, msg) {},
@@ -81,11 +81,11 @@ void main() {
           {'token': 'two'},
         ]),
       });
-      final c = CouchPadController();
+      final c = LoafController();
       await c.init();
       await c.removeSavedDevice('one');
       c.dispose();
-      final next = CouchPadController();
+      final next = LoafController();
       await next.init();
       expect(next.token, isEmpty);
       expect(next.savedDevices.single.token, 'two');

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:couchpad/ui/touchpad_panel.dart';
-import 'package:couchpad/protocol/frame.dart';
+import 'package:loaf/ui/touchpad_panel.dart';
+import 'package:loaf/protocol/frame.dart';
 
 void main() {
   testWidgets(

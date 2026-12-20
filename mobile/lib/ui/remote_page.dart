@@ -14,7 +14,7 @@ import 'touchpad_panel.dart';
 import 'virtual_keyboard_panel.dart';
 
 class RemotePage extends StatefulWidget {
-  final CouchPadController controller;
+  final LoafController controller;
 
   const RemotePage({super.key, required this.controller});
 
@@ -24,9 +24,9 @@ class RemotePage extends StatefulWidget {
 
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   static const _kbdSentinel = '\u200B';
-  static const _nativeKbdMethod = MethodChannel('com.kral.couchpad/keyboard');
+  static const _nativeKbdMethod = MethodChannel('com.kral.loaf/keyboard');
   static const _nativeKbdEvents = EventChannel(
-    'com.kral.couchpad/keyboard_events',
+    'com.kral.loaf/keyboard_events',
   );
   StreamSubscription<dynamic>? _nativeKbdSub;
   int _lastToastSeq = 0;
@@ -218,10 +218,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isSilver = CouchColors.current.brightness == Brightness.light;
+    final isSilver = LoafColors.current.brightness == Brightness.light;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: CouchColors.bgCanvas,
+      backgroundColor: LoafColors.bgCanvas,
       body: Stack(
         children: [
           // Zero-footprint invisible live keyboard bridge: overlays native iOS keyboard
@@ -328,7 +328,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             builder: (context, _) {
               return Column(
                 children: [
-                  CouchStatusBar(
+                  LoafStatusBar(
                     controller: widget.controller,
                     editMode: _editMode,
                     keyboardActive: _keyboardOverlayOpen,
@@ -345,10 +345,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: CouchColors.orange.withValues(alpha: 0.16),
+                          color: LoafColors.orange.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: CouchColors.orange.withValues(alpha: 0.7),
+                            color: LoafColors.orange.withValues(alpha: 0.7),
                           ),
                         ),
                         child: Row(
@@ -357,7 +357,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               width: 7,
                               height: 7,
                               decoration: BoxDecoration(
-                                color: CouchColors.orange,
+                                color: LoafColors.orange,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -378,7 +378,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: CouchColors.textPrimary,
+                                    color: LoafColors.textPrimary,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -400,7 +400,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 child: Text(
                                   '取消',
                                   style: TextStyle(
-                                    color: CouchColors.textSecondary,
+                                    color: LoafColors.textSecondary,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -420,7 +420,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: CouchColors.orange,
+                                  color: LoafColors.orange,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: const Text(
@@ -499,8 +499,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   height: 4,
                                   decoration: BoxDecoration(
                                     color: _draggingSplit
-                                        ? CouchColors.appleBlue
-                                        : CouchColors.splitHandleColor,
+                                        ? LoafColors.appleBlue
+                                        : LoafColors.splitHandleColor,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                 ),

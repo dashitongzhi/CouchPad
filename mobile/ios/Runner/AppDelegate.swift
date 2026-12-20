@@ -8,6 +8,7 @@ import UIKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var awdlPlugin: AwdlChannelHandler?
   private var speechPlugin: SpeechChannelHandler?
+  private var keyboardPlugin: NativeKeyboardHandler?
 
   override func application(
     _ application: UIApplication,
@@ -27,6 +28,10 @@ import UIKit
     let speech = SpeechChannelHandler()
     speech.register(with: messenger)
     self.speechPlugin = speech
+
+    let kbd = NativeKeyboardHandler()
+    kbd.register(with: messenger)
+    self.keyboardPlugin = kbd
   }
 }
 
@@ -515,5 +520,626 @@ final class BleChannelHandler: NSObject, FlutterStreamHandler, CBPeripheralManag
     guard peripheral === manager else { return }
     blocked = false
     flush()
+  }
+}
+
+// MARK: - Native UIKit Dual-Mode Keyboard (inputAccessoryView + inputView + reloadInputViews)
+
+/// True zero-animation instant switching between system IME and 2-page physical Mac keyboard,
+/// using UIKit's native `UITextField.inputView` + `reloadInputViews()` (same technique as UU Remote).
+final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDelegate, UIScrollViewDelegate {
+  private static let sentinel = "\u{200B}"
+  private let accessoryHeight: CGFloat = 44
+
+  private var eventSink: FlutterEventSink?
+  private var isOpen = false
+  private var isComputerMode = false
+  private var measuredImeBodyHeight: CGFloat = 292
+  private var internalUpdating = false
+
+  private var comboMode = false
+  private var modCtrl = false
+  private var modShift = false
+  private var modOption = false
+  private var modCmd = false
+
+  private lazy var hiddenField: UITextField = {
+    let tf = UITextField(frame: CGRect(x: -100, y: -100, width: 10, height: 10))
+    tf.alpha = 0.01
+    tf.autocorrectionType = .default
+    tf.autocapitalizationType = .none
+    tf.spellCheckingType = .default
+    tf.keyboardAppearance = .default // Always follows iOS system light/dark mode
+    tf.returnKeyType = .send
+    tf.delegate = self
+    tf.text = Self.sentinel
+    tf.addTarget(self, action: #selector(textDidChange), for: .editingChanged)
+    tf.inputAccessoryView = accessoryBar
+    return tf
+  }()
+
+  private lazy var accessoryBar: UIView = buildAccessoryBar()
+  private var imeTabBtn: UIButton?
+  private var compTabBtn: UIButton?
+  private var imeIndicator: UIView?
+  private var compIndicator: UIView?
+
+  private var computerInputView: UIInputView?
+  private var computerHeightConstraint: NSLayoutConstraint?
+  private var comboBoxView: UIView?
+  private var comboCheckImg: UIImageView?
+  private var modButtons: [String: UIButton] = [:]
+  private var pageDots: [UIView] = []
+
+  func register(with messenger: FlutterBinaryMessenger) {
+    let method = FlutterMethodChannel(name: "com.kral.couchpad/keyboard", binaryMessenger: messenger)
+    method.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return }
+      DispatchQueue.main.async {
+        switch call.method {
+        case "toggle":
+          if self.isOpen { self.close() } else { self.openIme() }
+          result(self.isOpen)
+        case "open":
+          self.openIme()
+          result(true)
+        case "close":
+          self.close()
+          result(true)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    let events = FlutterEventChannel(name: "com.kral.couchpad/keyboard_events", binaryMessenger: messenger)
+    events.setStreamHandler(self)
+
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardFrameChanged(_:)),
+      name: UIResponder.keyboardWillChangeFrameNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardDidHide(_:)),
+      name: UIResponder.keyboardDidHideNotification,
+      object: nil
+    )
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    self.eventSink = events
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    self.eventSink = nil
+    return nil
+  }
+
+  private func ensureAttached() {
+    guard hiddenField.superview == nil else { return }
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
+    window?.rootViewController?.view.addSubview(hiddenField)
+  }
+
+  private func openIme() {
+    ensureAttached()
+    isOpen = true
+    isComputerMode = false
+    updateTabAppearance()
+    resetSentinel()
+    hiddenField.inputView = nil
+    if hiddenField.isFirstResponder {
+      UIView.performWithoutAnimation {
+        hiddenField.reloadInputViews()
+      }
+    } else {
+      hiddenField.becomeFirstResponder()
+    }
+    emit(["type": "state", "open": true])
+  }
+
+  private func switchToIme() {
+    guard isOpen, isComputerMode else { return }
+    isComputerMode = false
+    updateTabAppearance()
+    resetSentinel()
+    UIView.performWithoutAnimation {
+      hiddenField.inputView = nil
+      hiddenField.reloadInputViews()
+    }
+  }
+
+  private func switchToComputer() {
+    guard isOpen, !isComputerMode else { return }
+    isComputerMode = true
+    updateTabAppearance()
+    let iv = ensureComputerInputView()
+    computerHeightConstraint?.constant = measuredImeBodyHeight
+    iv.frame = CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: measuredImeBodyHeight)
+    iv.setNeedsLayout()
+    iv.layoutIfNeeded()
+    UIView.performWithoutAnimation {
+      hiddenField.inputView = iv
+      hiddenField.reloadInputViews()
+    }
+  }
+
+  private func close() {
+    isOpen = false
+    isComputerMode = false
+    hiddenField.resignFirstResponder()
+    emit(["type": "state", "open": false])
+  }
+
+  @objc private func keyboardFrameChanged(_ note: Notification) {
+    guard isOpen, !isComputerMode,
+          let endFrame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+    let screenH = UIScreen.main.bounds.height
+    let visibleH = screenH - endFrame.origin.y
+    let bodyH = visibleH - accessoryHeight
+    // Calibrate exact live mobile IME body height (handles any 3rd-party IME or height switch)
+    if bodyH >= 180 && bodyH <= 460 {
+      measuredImeBodyHeight = bodyH
+      computerHeightConstraint?.constant = bodyH
+    }
+  }
+
+  @objc private func keyboardDidHide(_ note: Notification) {
+    if isOpen && !hiddenField.isFirstResponder {
+      isOpen = false
+      isComputerMode = false
+      emit(["type": "state", "open": false])
+    }
+  }
+
+  // MARK: - Live IME Text Forwarding
+
+  private func resetSentinel() {
+    internalUpdating = true
+    hiddenField.text = Self.sentinel
+    if let end = hiddenField.endOfDocument as UITextPosition? {
+      hiddenField.selectedTextRange = hiddenField.textRange(from: end, to: end)
+    }
+    internalUpdating = false
+  }
+
+  @objc private func textDidChange() {
+    guard !internalUpdating, !isComputerMode else { return }
+    if let marked = hiddenField.markedTextRange, !marked.isEmpty {
+      return // Wait until Chinese/Japanese IME candidate selection finishes
+    }
+    let raw = hiddenField.text ?? ""
+    if raw.isEmpty {
+      emit(["type": "key", "id": "__key_backspace"])
+      resetSentinel()
+      return
+    }
+    let clean = raw.replacingOccurrences(of: Self.sentinel, with: "")
+    if !clean.isEmpty {
+      emit(["type": "text", "text": clean])
+    }
+    resetSentinel()
+  }
+
+  func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+    emit(["type": "key", "id": "__key_return"])
+    resetSentinel()
+    return false
+  }
+
+  // MARK: - Accessory Bar ([输入法 | 电脑键盘 | ⊗])
+
+  private func buildAccessoryBar() -> UIView {
+    let bar = UIView(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: accessoryHeight))
+    bar.backgroundColor = UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
+
+    let topBorder = UIView()
+    topBorder.backgroundColor = UIColor(red: 0x34/255, green: 0x37/255, blue: 0x3F/255, alpha: 1)
+    topBorder.translatesAutoresizingMaskIntoConstraints = false
+    bar.addSubview(topBorder)
+
+    let imeBtn = UIButton(type: .system)
+    imeBtn.setTitle("输入法", for: .normal)
+    imeBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+    imeBtn.addTarget(self, action: #selector(onTapImeTab), for: .touchUpInside)
+    imeBtn.translatesAutoresizingMaskIntoConstraints = false
+    self.imeTabBtn = imeBtn
+
+    let compBtn = UIButton(type: .system)
+    compBtn.setTitle("电脑键盘", for: .normal)
+    compBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .medium)
+    compBtn.addTarget(self, action: #selector(onTapCompTab), for: .touchUpInside)
+    compBtn.translatesAutoresizingMaskIntoConstraints = false
+    self.compTabBtn = compBtn
+
+    let imeLine = UIView()
+    imeLine.backgroundColor = UIColor(red: 0x4B/255, green: 0x8B/255, blue: 0xFF/255, alpha: 1)
+    imeLine.layer.cornerRadius = 1.2
+    imeLine.translatesAutoresizingMaskIntoConstraints = false
+    self.imeIndicator = imeLine
+
+    let compLine = UIView()
+    compLine.backgroundColor = UIColor(red: 0x4B/255, green: 0x8B/255, blue: 0xFF/255, alpha: 1)
+    compLine.layer.cornerRadius = 1.2
+    compLine.translatesAutoresizingMaskIntoConstraints = false
+    self.compIndicator = compLine
+
+    let closeBtn = UIButton(type: .system)
+    closeBtn.backgroundColor = UIColor(red: 0xD6/255, green: 0xD8/255, blue: 0xDE/255, alpha: 1)
+    closeBtn.layer.cornerRadius = 12
+    closeBtn.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)), for: .normal)
+    closeBtn.tintColor = UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
+    closeBtn.addTarget(self, action: #selector(onTapClose), for: .touchUpInside)
+    closeBtn.translatesAutoresizingMaskIntoConstraints = false
+
+    bar.addSubview(imeBtn)
+    bar.addSubview(compBtn)
+    bar.addSubview(imeLine)
+    bar.addSubview(compLine)
+    bar.addSubview(closeBtn)
+
+    NSLayoutConstraint.activate([
+      topBorder.topAnchor.constraint(equalTo: bar.topAnchor),
+      topBorder.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+      topBorder.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+      topBorder.heightAnchor.constraint(equalToConstant: 0.6),
+
+      closeBtn.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -14),
+      closeBtn.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+      closeBtn.widthAnchor.constraint(equalToConstant: 24),
+      closeBtn.heightAnchor.constraint(equalToConstant: 24),
+
+      imeBtn.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 12),
+      imeBtn.topAnchor.constraint(equalTo: bar.topAnchor),
+      imeBtn.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+
+      compBtn.leadingAnchor.constraint(equalTo: imeBtn.trailingAnchor),
+      compBtn.trailingAnchor.constraint(equalTo: closeBtn.leadingAnchor, constant: -10),
+      compBtn.topAnchor.constraint(equalTo: bar.topAnchor),
+      compBtn.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+      imeBtn.widthAnchor.constraint(equalTo: compBtn.widthAnchor),
+
+      imeLine.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -4),
+      imeLine.centerXAnchor.constraint(equalTo: imeBtn.centerXAnchor),
+      imeLine.widthAnchor.constraint(equalToConstant: 48),
+      imeLine.heightAnchor.constraint(equalToConstant: 2.2),
+
+      compLine.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -4),
+      compLine.centerXAnchor.constraint(equalTo: compBtn.centerXAnchor),
+      compLine.widthAnchor.constraint(equalToConstant: 56),
+      compLine.heightAnchor.constraint(equalToConstant: 2.2),
+    ])
+
+    updateTabAppearance()
+    return bar
+  }
+
+  private func updateTabAppearance() {
+    let activeColor = UIColor(red: 0x4B/255, green: 0x8B/255, blue: 0xFF/255, alpha: 1)
+    let normalColor = UIColor(red: 0xE6/255, green: 0xE8/255, blue: 0xEE/255, alpha: 1)
+    imeTabBtn?.setTitleColor(isComputerMode ? normalColor : activeColor, for: .normal)
+    compTabBtn?.setTitleColor(isComputerMode ? activeColor : normalColor, for: .normal)
+    imeIndicator?.isHidden = isComputerMode
+    compIndicator?.isHidden = !isComputerMode
+  }
+
+  @objc private func onTapImeTab() { switchToIme() }
+  @objc private func onTapCompTab() { switchToComputer() }
+  @objc private func onTapClose() { close() }
+
+  // MARK: - UU-Style Native Computer Keyboard InputView
+
+  private func ensureComputerInputView() -> UIInputView {
+    if let existing = computerInputView { return existing }
+    let w = UIScreen.main.bounds.width
+    let iv = UIInputView(frame: CGRect(x: 0, y: 0, width: w, height: measuredImeBodyHeight), inputViewStyle: .keyboard)
+    iv.backgroundColor = UIColor(red: 0x0A/255, green: 0x0A/255, blue: 0x0C/255, alpha: 1)
+    iv.allowsSelfSizing = true
+
+    let container = UIView()
+    container.translatesAutoresizingMaskIntoConstraints = false
+    iv.addSubview(container)
+    let hc = container.heightAnchor.constraint(equalToConstant: measuredImeBodyHeight)
+    hc.priority = .required
+    self.computerHeightConstraint = hc
+
+    let modRow = buildModifierRow()
+    modRow.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(modRow)
+
+    let pager = UIScrollView()
+    pager.isPagingEnabled = true
+    pager.showsHorizontalScrollIndicator = false
+    pager.delegate = self
+    pager.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(pager)
+
+    let page1 = buildMainPage()
+    let page2 = buildFunctionPage()
+    page1.translatesAutoresizingMaskIntoConstraints = false
+    page2.translatesAutoresizingMaskIntoConstraints = false
+    pager.addSubview(page1)
+    pager.addSubview(page2)
+
+    let dotStack = UIStackView()
+    dotStack.axis = .horizontal
+    dotStack.spacing = 8
+    dotStack.translatesAutoresizingMaskIntoConstraints = false
+    pageDots = (0..<2).map { i in
+      let d = UIView()
+      d.layer.cornerRadius = 1.8
+      d.backgroundColor = i == 0 ? .white : UIColor(red: 0x55/255, green: 0x58/255, blue: 0x60/255, alpha: 1)
+      d.translatesAutoresizingMaskIntoConstraints = false
+      d.widthAnchor.constraint(equalToConstant: 22).isActive = true
+      d.heightAnchor.constraint(equalToConstant: 3.5).isActive = true
+      return d
+    }
+    pageDots.forEach { dotStack.addArrangedSubview($0) }
+    container.addSubview(dotStack)
+
+    let safeBottom: CGFloat = (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.windows.first?.safeAreaInsets.bottom ?? 20)
+    let bottomMargin = max(safeBottom, 8)
+
+    NSLayoutConstraint.activate([
+      container.topAnchor.constraint(equalTo: iv.topAnchor),
+      container.leadingAnchor.constraint(equalTo: iv.leadingAnchor),
+      container.trailingAnchor.constraint(equalTo: iv.trailingAnchor),
+      container.bottomAnchor.constraint(equalTo: iv.bottomAnchor),
+      hc,
+
+      modRow.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+      modRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 6),
+      modRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -6),
+      modRow.heightAnchor.constraint(equalToConstant: 38),
+
+      dotStack.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -bottomMargin),
+      dotStack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+
+      pager.topAnchor.constraint(equalTo: modRow.bottomAnchor, constant: 5),
+      pager.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      pager.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      pager.bottomAnchor.constraint(equalTo: dotStack.topAnchor, constant: -6),
+
+      page1.topAnchor.constraint(equalTo: pager.contentLayoutGuide.topAnchor),
+      page1.bottomAnchor.constraint(equalTo: pager.contentLayoutGuide.bottomAnchor),
+      page1.leadingAnchor.constraint(equalTo: pager.contentLayoutGuide.leadingAnchor),
+      page1.widthAnchor.constraint(equalTo: pager.frameLayoutGuide.widthAnchor),
+      page1.heightAnchor.constraint(equalTo: pager.frameLayoutGuide.heightAnchor),
+
+      page2.topAnchor.constraint(equalTo: pager.contentLayoutGuide.topAnchor),
+      page2.bottomAnchor.constraint(equalTo: pager.contentLayoutGuide.bottomAnchor),
+      page2.leadingAnchor.constraint(equalTo: page1.trailingAnchor),
+      page2.trailingAnchor.constraint(equalTo: pager.contentLayoutGuide.trailingAnchor),
+      page2.widthAnchor.constraint(equalTo: pager.frameLayoutGuide.widthAnchor),
+      page2.heightAnchor.constraint(equalTo: pager.frameLayoutGuide.heightAnchor),
+    ])
+
+    self.computerInputView = iv
+    return iv
+  }
+
+  func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    let w = scrollView.bounds.width
+    guard w > 0 else { return }
+    let idx = Int(round(scrollView.contentOffset.x / w))
+    for (i, d) in pageDots.enumerated() {
+      d.backgroundColor = i == idx ? .white : UIColor(red: 0x55/255, green: 0x58/255, blue: 0x60/255, alpha: 1)
+    }
+  }
+
+  private func buildModifierRow() -> UIView {
+    let stack = UIStackView()
+    stack.axis = .horizontal
+    stack.spacing = 5
+
+    let comboBtn = UIButton(type: .custom)
+    comboBtn.addTarget(self, action: #selector(onTapComboMode), for: .touchUpInside)
+    let box = UIView()
+    box.isUserInteractionEnabled = false
+    box.layer.cornerRadius = 4
+    box.layer.borderWidth = 1.5
+    box.layer.borderColor = UIColor(red: 0xC8/255, green: 0xCC/255, blue: 0xD6/255, alpha: 1).cgColor
+    box.translatesAutoresizingMaskIntoConstraints = false
+    self.comboBoxView = box
+
+    let check = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)))
+    check.tintColor = .white
+    check.isHidden = true
+    check.translatesAutoresizingMaskIntoConstraints = false
+    box.addSubview(check)
+    self.comboCheckImg = check
+
+    let lbl = UILabel()
+    lbl.text = "组合键模式"
+    lbl.textColor = UIColor(red: 0xEA/255, green: 0xEC/255, blue: 0xEF/255, alpha: 1)
+    lbl.font = .systemFont(ofSize: 13.5, weight: .medium)
+    lbl.translatesAutoresizingMaskIntoConstraints = false
+
+    let inner = UIStackView(arrangedSubviews: [box, lbl])
+    inner.axis = .horizontal
+    inner.alignment = .center
+    inner.spacing = 6
+    inner.isUserInteractionEnabled = false
+    inner.translatesAutoresizingMaskIntoConstraints = false
+    comboBtn.addSubview(inner)
+    NSLayoutConstraint.activate([
+      box.widthAnchor.constraint(equalToConstant: 16),
+      box.heightAnchor.constraint(equalToConstant: 16),
+      check.centerXAnchor.constraint(equalTo: box.centerXAnchor),
+      check.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+      inner.centerXAnchor.constraint(equalTo: comboBtn.centerXAnchor),
+      inner.centerYAnchor.constraint(equalTo: comboBtn.centerYAnchor),
+    ])
+
+    let ctrlBtn = makeModButton("Control", tag: "ctrl")
+    let shiftBtn = makeModButton("Shift", tag: "shift")
+    let optBtn = makeModButton("Option", tag: "alt")
+    let cmdBtn = makeModButton("⌘", tag: "cmd", fontSize: 17)
+
+    [comboBtn, ctrlBtn, shiftBtn, optBtn, cmdBtn].forEach { stack.addArrangedSubview($0) }
+    NSLayoutConstraint.activate([
+      ctrlBtn.widthAnchor.constraint(equalTo: shiftBtn.widthAnchor),
+      shiftBtn.widthAnchor.constraint(equalTo: optBtn.widthAnchor),
+      optBtn.widthAnchor.constraint(equalTo: cmdBtn.widthAnchor),
+      comboBtn.widthAnchor.constraint(equalTo: ctrlBtn.widthAnchor, multiplier: 1.75),
+    ])
+    return stack
+  }
+
+  private func makeModButton(_ title: String, tag: String, fontSize: CGFloat = 13.5) -> UIButton {
+    let b = UIButton(type: .system)
+    b.setTitle(title, for: .normal)
+    b.setTitleColor(.white, for: .normal)
+    b.titleLabel?.font = .systemFont(ofSize: fontSize, weight: .medium)
+    b.backgroundColor = UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
+    b.layer.cornerRadius = 7
+    b.layer.borderWidth = 0.8
+    b.layer.borderColor = UIColor(red: 0x2E/255, green: 0x31/255, blue: 0x38/255, alpha: 1).cgColor
+    b.accessibilityIdentifier = tag
+    b.addTarget(self, action: #selector(onTapModifier(_:)), for: .touchUpInside)
+    modButtons[tag] = b
+    return b
+  }
+
+  @objc private func onTapComboMode() {
+    comboMode.toggle()
+    if !comboMode {
+      modCtrl = false; modShift = false; modOption = false; modCmd = false
+    }
+    refreshModifierVisuals()
+  }
+
+  @objc private func onTapModifier(_ sender: UIButton) {
+    switch sender.accessibilityIdentifier {
+    case "ctrl": modCtrl.toggle()
+    case "shift": modShift.toggle()
+    case "alt": modOption.toggle()
+    case "cmd": modCmd.toggle()
+    default: break
+    }
+    refreshModifierVisuals()
+  }
+
+  private func refreshModifierVisuals() {
+    let blue = UIColor(red: 0x4B/255, green: 0x8B/255, blue: 0xFF/255, alpha: 1)
+    comboBoxView?.backgroundColor = comboMode ? blue : .clear
+    comboBoxView?.layer.borderColor = (comboMode ? blue : UIColor(red: 0xC8/255, green: 0xCC/255, blue: 0xD6/255, alpha: 1)).cgColor
+    comboCheckImg?.isHidden = !comboMode
+
+    let states: [(String, Bool)] = [("ctrl", modCtrl), ("shift", modShift), ("alt", modOption), ("cmd", modCmd)]
+    for (k, active) in states {
+      guard let btn = modButtons[k] else { continue }
+      btn.backgroundColor = active
+        ? UIColor(red: 0x2D/255, green: 0x6B/255, blue: 0xFF/255, alpha: 1)
+        : UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
+      btn.layer.borderColor = (active
+        ? UIColor(red: 0x66/255, green: 0x99/255, blue: 0xFF/255, alpha: 1)
+        : UIColor(red: 0x2E/255, green: 0x31/255, blue: 0x38/255, alpha: 1)).cgColor
+    }
+  }
+
+  private func buildMainPage() -> UIView {
+    let rows: [[(String, String, CGFloat)]] = [
+      [("_\n-", "-", 1), ("+\n=", "=", 1), ("[ {", "[", 1), ("] }", "]", 1), ("| \\", "\\", 1), ("; :", ";", 1), ("\" '", "'", 1), ("< ,", ",", 1), ("> .", ".", 1), ("? /", "/", 1)],
+      ["1","2","3","4","5","6","7","8","9","0"].map { ($0, $0, 1) },
+      ["Q","W","E","R","T","Y","U","I","O","P"].map { ($0, $0.lowercased(), 1) },
+      ["A","S","D","F","G","H","J","K","L"].map { ($0, $0.lowercased(), 1) } + [("←", "backspace", 1)],
+      ["Z","X","C","V","B","N","M"].map { ($0, $0.lowercased(), 1) } + [("Space", "space", 1.5), ("Enter", "enter", 1.5)],
+    ]
+    return buildKeyGrid(rows: rows)
+  }
+
+  private func buildFunctionPage() -> UIView {
+    let rows: [[(String, String, CGFloat)]] = [
+      [("Esc", "esc", 1), ("Tab", "tab", 1), ("~ `", "`", 1), ("PrtScr", "prtscr", 1), ("ScrLK", "scrlk", 1), ("Pause", "pause", 1)],
+      [("F1", "f1", 1), ("F2", "f2", 1), ("F3", "f3", 1), ("Ins", "ins", 1), ("Home", "home", 1), ("PgUp", "pgup", 1)],
+      [("F4", "f4", 1), ("F5", "f5", 1), ("F6", "f6", 1), ("Del", "del", 1), ("End", "end", 1), ("PgDn", "pgdn", 1)],
+      [("F7", "f7", 1), ("F8", "f8", 1), ("F9", "f9", 1), ("Caps", "capslock", 1), ("▲", "up", 1), ("", "", 1)],
+      [("F10", "f10", 1), ("F11", "f11", 1), ("F12", "f12", 1), ("◀", "left", 1), ("▼", "down", 1), ("▶", "right", 1)],
+    ]
+    return buildKeyGrid(rows: rows)
+  }
+
+  private func buildKeyGrid(rows: [[(String, String, CGFloat)]]) -> UIView {
+    let wrap = UIView()
+    let vStack = UIStackView()
+    vStack.axis = .vertical
+    vStack.spacing = 5
+    vStack.distribution = .fillEqually
+    vStack.translatesAutoresizingMaskIntoConstraints = false
+    wrap.addSubview(vStack)
+
+    NSLayoutConstraint.activate([
+      vStack.topAnchor.constraint(equalTo: wrap.topAnchor),
+      vStack.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
+      vStack.leadingAnchor.constraint(equalTo: wrap.leadingAnchor, constant: 6),
+      vStack.trailingAnchor.constraint(equalTo: wrap.trailingAnchor, constant: -6),
+    ])
+
+    for row in rows {
+      let hStack = UIStackView()
+      hStack.axis = .horizontal
+      hStack.spacing = 4
+      var firstBtn: UIView?
+      var firstWeight: CGFloat = 1
+
+      for (title, code, weight) in row {
+        let view: UIView
+        if code.isEmpty {
+          view = UIView()
+        } else {
+          let btn = UIButton(type: .system)
+          btn.setTitle(title, for: .normal)
+          btn.setTitleColor(.white, for: .normal)
+          btn.titleLabel?.numberOfLines = 2
+          btn.titleLabel?.textAlignment = .center
+          let fontSize: CGFloat = title.contains("\n") ? 12.5 : (title.count >= 5 ? 13.5 : 15.5)
+          btn.titleLabel?.font = .systemFont(ofSize: fontSize, weight: .medium)
+          btn.backgroundColor = UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
+          btn.layer.cornerRadius = 6.5
+          btn.layer.borderWidth = 0.7
+          btn.layer.borderColor = UIColor(red: 0x2D/255, green: 0x30/255, blue: 0x37/255, alpha: 1).cgColor
+          btn.accessibilityIdentifier = code
+          btn.addTarget(self, action: #selector(onTapKey(_:)), for: .touchUpInside)
+          view = btn
+        }
+        hStack.addArrangedSubview(view)
+        if let fb = firstBtn {
+          view.widthAnchor.constraint(equalTo: fb.widthAnchor, multiplier: weight / firstWeight).isActive = true
+        } else {
+          firstBtn = view
+          firstWeight = weight
+        }
+      }
+      vStack.addArrangedSubview(hStack)
+    }
+    return wrap
+  }
+
+  @objc private func onTapKey(_ sender: UIButton) {
+    guard let code = sender.accessibilityIdentifier, !code.isEmpty else { return }
+    var parts: [String] = []
+    if modCtrl { parts.append("ctrl") }
+    if modShift { parts.append("shift") }
+    if modOption { parts.append("alt") }
+    if modCmd { parts.append("cmd") }
+    parts.append(code)
+    emit(["type": "key", "id": "__hk:\(parts.joined(separator: "+"))"])
+
+    if !comboMode && (modCtrl || modShift || modOption || modCmd) {
+      modCtrl = false; modShift = false; modOption = false; modCmd = false
+      refreshModifierVisuals()
+    }
+  }
+
+  private func emit(_ payload: [String: Any]) {
+    DispatchQueue.main.async { [weak self] in
+      self?.eventSink?(payload)
+    }
   }
 }

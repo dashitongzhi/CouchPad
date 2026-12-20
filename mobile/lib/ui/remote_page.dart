@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -22,6 +24,11 @@ class RemotePage extends StatefulWidget {
 
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   static const _kbdSentinel = '\u200B';
+  static const _nativeKbdMethod = MethodChannel('com.kral.couchpad/keyboard');
+  static const _nativeKbdEvents = EventChannel(
+    'com.kral.couchpad/keyboard_events',
+  );
+  StreamSubscription<dynamic>? _nativeKbdSub;
   int _lastToastSeq = 0;
   bool _editMode = false;
   bool _draggingSplit = false;
@@ -41,10 +48,35 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     _liveKbdCtrl.selection = const TextSelection.collapsed(offset: 1);
     _liveKbdCtrl.addListener(_onLiveKeyboardChanged);
     _liveKbdFocus.addListener(_onLiveKeyboardFocusChanged);
+    if (Platform.isIOS) {
+      _nativeKbdSub = _nativeKbdEvents.receiveBroadcastStream().listen((
+        dynamic ev,
+      ) {
+        if (ev is! Map) return;
+        switch (ev['type']) {
+          case 'text':
+            final text = ev['text'] as String? ?? '';
+            if (text.isNotEmpty) {
+              widget.controller.sendText(text, submitReturn: false);
+            }
+          case 'key':
+            final id = ev['id'] as String? ?? '';
+            if (id.isNotEmpty) {
+              widget.controller.triggerAction(id);
+            }
+          case 'state':
+            final open = ev['open'] == true;
+            if (mounted && _keyboardOverlayOpen != open) {
+              setState(() => _keyboardOverlayOpen = open);
+            }
+        }
+      }, onError: (_) {});
+    }
   }
 
   @override
   void dispose() {
+    _nativeKbdSub?.cancel();
     widget.controller.removeListener(_onControllerUpdate);
     WidgetsBinding.instance.removeObserver(this);
     _liveKbdCtrl.removeListener(_onLiveKeyboardChanged);
@@ -142,6 +174,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _openTextInputSheet() {
+    if (Platform.isIOS) {
+      _nativeKbdMethod.invokeMethod<bool>('toggle');
+      return;
+    }
     if (_keyboardOverlayOpen) {
       _closeVirtualKeyboard();
     } else {
@@ -494,7 +530,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             },
           ),
         ),
-        if (_keyboardOverlayOpen)
+        if (!Platform.isIOS && _keyboardOverlayOpen)
           VirtualKeyboardOverlay(
             activeTab: _keyboardTab,
             imeHeight: widget.controller.measuredImeHeight,

@@ -201,19 +201,30 @@ class _ConnectSheetState extends State<ConnectSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _finishChip(
-                  CouchFinish.spaceBlack,
-                  '深空黑',
-                  const Color(0xFF1E1E24),
-                  const Color(0xFF35353E),
-                ),
-                const SizedBox(width: 8),
-                _finishChip(
-                  CouchFinish.silver,
-                  '经典银',
-                  const Color(0xFFE3E4E5),
-                  const Color(0xFF2C2C2E),
-                ),
+                    Row(
+                      children: [
+                        _finishChip(
+                          CouchFinish.system,
+                          '跟随',
+                          const Color(0xFF6E727A),
+                          const Color(0xFFE3E4E5),
+                        ),
+                        const SizedBox(width: 8),
+                        _finishChip(
+                          CouchFinish.spaceBlack,
+                          '深空黑',
+                          const Color(0xFF1E1E24),
+                          const Color(0xFF35353E),
+                        ),
+                        const SizedBox(width: 8),
+                        _finishChip(
+                          CouchFinish.silver,
+                          '经典银',
+                          const Color(0xFFE3E4E5),
+                          const Color(0xFF2C2C2E),
+                        ),
+                      ],
+                    ),
               ],
             ),
             const SizedBox(height: 14),

@@ -28,6 +28,7 @@ class VirtualKeyboardOverlay extends StatefulWidget {
 class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
   final PageController _pageCtrl = PageController();
   int _pageIndex = 0;
+  double _fixedBodyHeight = 336.0;
 
   bool _comboMode = false;
   bool _ctrl = false;
@@ -84,17 +85,29 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final kbdInset = MediaQuery.of(context).viewInsets.bottom;
 
+    // Lock the computer keyboard body height to the device's real iOS keyboard height
+    // once observed so switching between "输入法" and "电脑键盘" keeps the header bar rock-steady.
+    if (kbdInset >= 220 && (kbdInset - _fixedBodyHeight).abs() > 2) {
+      _fixedBodyHeight = kbdInset;
+    }
+
     if (widget.activeTab == VirtualKeyboardTab.ime) {
-      // Float only the sleek switcher bar right above the native iOS keyboard
+      final anchorBottom = kbdInset >= 200 ? kbdInset : _fixedBodyHeight;
       return Positioned(
         left: 0,
         right: 0,
-        bottom: kbdInset,
+        bottom: anchorBottom,
         child: _buildHeaderBar(),
       );
     }
 
-    // Full UU-style computer keyboard docked at bottom (overlays without compressing layout above)
+    final safeBottom = bottomPad > 0 ? bottomPad : 8.0;
+    final keyAreaHeight = (_fixedBodyHeight - safeBottom - 66.0).clamp(
+      240.0,
+      340.0,
+    );
+
+    // Full UU-style computer keyboard docked at bottom with height matched to native IME
     return Positioned(
       left: 0,
       right: 0,
@@ -106,34 +119,36 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildHeaderBar(),
-            Padding(
-              padding: EdgeInsets.fromLTRB(6, 8, 6, (bottomPad > 0 ? bottomPad : 8)),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildModifierRow(),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: 274,
-                    child: PageView(
-                      controller: _pageCtrl,
-                      onPageChanged: (i) => setState(() => _pageIndex = i),
+            SizedBox(
+              height: _fixedBodyHeight,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(6, 8, 6, safeBottom),
+                child: Column(
+                  children: [
+                    _buildModifierRow(),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: keyAreaHeight,
+                      child: PageView(
+                        controller: _pageCtrl,
+                        onPageChanged: (i) => setState(() => _pageIndex = i),
+                        children: [
+                          _buildMainKeyboardPage(),
+                          _buildFunctionKeyboardPage(),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _buildMainKeyboardPage(),
-                        _buildFunctionKeyboardPage(),
+                        _pageIndicator(0),
+                        const SizedBox(width: 8),
+                        _pageIndicator(1),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _pageIndicator(0),
-                      const SizedBox(width: 8),
-                      _pageIndicator(1),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

@@ -66,6 +66,8 @@ class CouchPadController extends ChangeNotifier {
       'system'; // 'system' or exact CoreAudio device name
   List<String> macAudioInputs = const [];
   bool isPhoneVoiceRecording = false;
+  bool isMacVoiceActive = false;
+  bool get isVoiceActive => isPhoneVoiceRecording || isMacVoiceActive;
   String phoneVoicePreview = '';
   StreamSubscription<dynamic>? _speechSub;
 
@@ -93,6 +95,7 @@ class CouchPadController extends ChangeNotifier {
         statusDetail = detail ?? '';
         if (s != ConnectionStatus.connected) {
           rttMs = null;
+          isMacVoiceActive = false;
         }
         notifyListeners();
       },
@@ -266,10 +269,12 @@ class CouchPadController extends ChangeNotifier {
       0.30,
       0.72,
     );
-    final finishName = prefs.getString(_kFinish) ?? 'spaceBlack';
-    finish = finishName == 'silver'
-        ? CouchFinish.silver
-        : CouchFinish.spaceBlack;
+    final finishName = prefs.getString(_kFinish) ?? 'system';
+    finish = switch (finishName) {
+      'silver' => CouchFinish.silver,
+      'spaceBlack' => CouchFinish.spaceBlack,
+      _ => CouchFinish.system,
+    };
     CouchColors.applyFinish(finish);
     final vs = prefs.getString(_kVoiceSource) ?? 'macMic';
     voiceSource = vs == 'phoneMic'
@@ -527,10 +532,19 @@ class CouchPadController extends ChangeNotifier {
     CouchColors.applyFinish(next);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _kFinish,
-      next == CouchFinish.silver ? 'silver' : 'spaceBlack',
-    );
+    final raw = switch (next) {
+      CouchFinish.system => 'system',
+      CouchFinish.silver => 'silver',
+      CouchFinish.spaceBlack => 'spaceBlack',
+    };
+    await prefs.setString(_kFinish, raw);
+  }
+
+  void onPlatformBrightnessChanged() {
+    if (finish == CouchFinish.system) {
+      CouchColors.applyFinish(CouchFinish.system);
+      notifyListeners();
+    }
   }
 
   Future<void> setSelectedDeckTab(int index) async {
@@ -643,6 +657,8 @@ class CouchPadController extends ChangeNotifier {
     } else {
       _client.triggerAction('__voice_hold_down');
     }
+    isMacVoiceActive = true;
+    notifyListeners();
   }
 
   void endVoiceHold() {
@@ -664,6 +680,10 @@ class CouchPadController extends ChangeNotifier {
     } else {
       _client.triggerAction('__voice_hold_up');
     }
+    if (isMacVoiceActive) {
+      isMacVoiceActive = false;
+      notifyListeners();
+    }
   }
 
   void triggerAction(String id) {
@@ -678,6 +698,8 @@ class CouchPadController extends ChangeNotifier {
         _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
       }
       _client.triggerAction(id);
+      isMacVoiceActive = !isMacVoiceActive;
+      notifyListeners();
       return;
     }
     _client.triggerAction(id);

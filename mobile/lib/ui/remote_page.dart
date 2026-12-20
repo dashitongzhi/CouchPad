@@ -106,6 +106,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangePlatformBrightness() {
+    widget.controller.onPlatformBrightnessChanged();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       WakelockPlus.enable();
@@ -195,6 +200,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               child: TextField(
                 controller: _liveKbdCtrl,
                 focusNode: _liveKbdFocus,
+                keyboardAppearance: MediaQuery.platformBrightnessOf(context),
                 autocorrect: true,
                 enableSuggestions: true,
                 textInputAction: TextInputAction.send,

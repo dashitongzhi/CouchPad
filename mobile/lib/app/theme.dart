@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum CouchFinish { spaceBlack, silver }
+enum CouchFinish { system, spaceBlack, silver }
+
+CouchFinish resolveCouchFinish(CouchFinish finish) {
+  if (finish != CouchFinish.system) return finish;
+  final b = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+  return b == Brightness.light ? CouchFinish.silver : CouchFinish.spaceBlack;
+}
 
 /// Hardware finish color palette (Space Black & Classic Silver MacBook Pro).
 class CouchPalette {
@@ -182,7 +188,8 @@ class CouchColors {
   static CouchPalette current = CouchPalette.spaceBlack;
 
   static void applyFinish(CouchFinish finish) {
-    current = finish == CouchFinish.silver
+    final resolved = resolveCouchFinish(finish);
+    current = resolved == CouchFinish.silver
         ? CouchPalette.silver
         : CouchPalette.spaceBlack;
   }
@@ -234,11 +241,12 @@ class CouchColors {
 }
 
 ShadThemeData buildCouchShadTheme(CouchFinish finish) {
-  final p = finish == CouchFinish.silver
+  final resolved = resolveCouchFinish(finish);
+  final p = resolved == CouchFinish.silver
       ? CouchPalette.silver
       : CouchPalette.spaceBlack;
 
-  if (finish == CouchFinish.silver) {
+  if (resolved == CouchFinish.silver) {
     return ShadThemeData(
       brightness: Brightness.light,
       colorScheme: ShadZincColorScheme.light(

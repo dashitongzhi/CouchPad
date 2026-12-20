@@ -12,7 +12,7 @@ import 'theme.dart';
 
 enum VoiceInputSource { macMic, phoneMic }
 
-enum VoiceTriggerMode { tapToggle, holdToSpeak }
+enum VoiceTriggerMode { tapToggle, holdToggle, holdKey }
 
 class CouchPadController extends ChangeNotifier {
   static const MethodChannel _speechMethod = MethodChannel(
@@ -61,6 +61,7 @@ class CouchPadController extends ChangeNotifier {
   CouchFinish finish = CouchFinish.spaceBlack;
   VoiceInputSource voiceSource = VoiceInputSource.macMic;
   VoiceTriggerMode voiceTriggerMode = VoiceTriggerMode.tapToggle;
+  DateTime? _voiceHoldStartedAt;
   String selectedMacAudioInput =
       'system'; // 'system' or exact CoreAudio device name
   List<String> macAudioInputs = const [];
@@ -275,9 +276,11 @@ class CouchPadController extends ChangeNotifier {
         ? VoiceInputSource.phoneMic
         : VoiceInputSource.macMic;
     final vtm = prefs.getString(_kVoiceTriggerMode) ?? 'tapToggle';
-    voiceTriggerMode = vtm == 'holdToSpeak'
-        ? VoiceTriggerMode.holdToSpeak
-        : VoiceTriggerMode.tapToggle;
+    voiceTriggerMode = switch (vtm) {
+      'holdToggle' => VoiceTriggerMode.holdToggle,
+      'holdKey' || 'holdToSpeak' => VoiceTriggerMode.holdKey,
+      _ => VoiceTriggerMode.tapToggle,
+    };
     selectedMacAudioInput = prefs.getString(_kMacAudioInput) ?? 'system';
 
     if (Platform.isIOS) {
@@ -576,12 +579,12 @@ class CouchPadController extends ChangeNotifier {
     }
     if (triggerMode != null) {
       voiceTriggerMode = triggerMode;
-      await prefs.setString(
-        _kVoiceTriggerMode,
-        triggerMode == VoiceTriggerMode.holdToSpeak
-            ? 'holdToSpeak'
-            : 'tapToggle',
-      );
+      final rawMode = switch (triggerMode) {
+        VoiceTriggerMode.tapToggle => 'tapToggle',
+        VoiceTriggerMode.holdToggle => 'holdToggle',
+        VoiceTriggerMode.holdKey => 'holdKey',
+      };
+      await prefs.setString(_kVoiceTriggerMode, rawMode);
     }
     if (macAudioInput != null) {
       selectedMacAudioInput = macAudioInput;
@@ -624,6 +627,7 @@ class CouchPadController extends ChangeNotifier {
   }
 
   void beginVoiceHold() {
+    _voiceHoldStartedAt = DateTime.now();
     if (voiceSource == VoiceInputSource.phoneMic) {
       if (!isPhoneVoiceRecording) {
         _togglePhoneMicVoice();
@@ -634,17 +638,32 @@ class CouchPadController extends ChangeNotifier {
         selectedMacAudioInput != 'system') {
       _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
     }
-    _client.triggerAction('__voice_hold_down');
+    if (voiceTriggerMode == VoiceTriggerMode.holdToggle) {
+      _client.triggerAction('voice_input');
+    } else {
+      _client.triggerAction('__voice_hold_down');
+    }
   }
 
   void endVoiceHold() {
+    final heldMs = _voiceHoldStartedAt == null
+        ? 9999
+        : DateTime.now().difference(_voiceHoldStartedAt!).inMilliseconds;
+    _voiceHoldStartedAt = null;
     if (voiceSource == VoiceInputSource.phoneMic) {
       if (isPhoneVoiceRecording) {
         _togglePhoneMicVoice();
       }
       return;
     }
-    _client.triggerAction('__voice_hold_up');
+    if (voiceTriggerMode == VoiceTriggerMode.holdToggle) {
+      // Only send the stop tap if user actually held to speak (>=200ms); avoids double-firing on accidental tap
+      if (heldMs >= 200) {
+        _client.triggerAction('voice_input');
+      }
+    } else {
+      _client.triggerAction('__voice_hold_up');
+    }
   }
 
   void triggerAction(String id) {

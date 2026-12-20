@@ -233,9 +233,22 @@ class _ConnectSheetState extends State<ConnectSheet> {
             Row(
               children: [
                 _voiceTriggerChip(VoiceTriggerMode.tapToggle, '点击开关'),
-                const SizedBox(width: 8),
-                _voiceTriggerChip(VoiceTriggerMode.holdToSpeak, '长按说话'),
+                const SizedBox(width: 6),
+                _voiceTriggerChip(VoiceTriggerMode.holdToggle, '长按开关'),
+                const SizedBox(width: 6),
+                _voiceTriggerChip(VoiceTriggerMode.holdKey, '长按按住'),
               ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              switch (widget.controller.voiceTriggerMode) {
+                VoiceTriggerMode.tapToggle => '点一下开始录音，再点一下结束并上屏。',
+                VoiceTriggerMode.holdToggle =>
+                  '适配电脑单击型快捷键：按下发一次启动，松手再发一次结束。',
+                VoiceTriggerMode.holdKey =>
+                  '适配电脑按住说话型快捷键：按住期间保持按键按下，松手释放。',
+              },
+              style: TextStyle(color: CouchColors.textSecondary, fontSize: 11.5),
             ),
             if (widget.controller.voiceSource == VoiceInputSource.macMic &&
                 widget.controller.macAudioInputs.isNotEmpty) ...[

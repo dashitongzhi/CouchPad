@@ -727,8 +727,8 @@ class _DeckPanelState extends State<DeckPanel> {
                   item.id == 'voice_input',
               holdToTrigger:
                   item.id == 'voice_input' &&
-                  widget.controller.voiceTriggerMode ==
-                      VoiceTriggerMode.holdToSpeak,
+                  widget.controller.voiceTriggerMode !=
+                      VoiceTriggerMode.tapToggle,
               onHoldStart: () {
                 HapticFeedback.lightImpact();
                 widget.controller.beginVoiceHold();
@@ -743,8 +743,8 @@ class _DeckPanelState extends State<DeckPanel> {
               },
               onLongPress:
                   item.id == 'voice_input' &&
-                          widget.controller.voiceTriggerMode ==
-                              VoiceTriggerMode.holdToSpeak
+                          widget.controller.voiceTriggerMode !=
+                              VoiceTriggerMode.tapToggle
                       ? null
                       : () {
                           HapticFeedback.mediumImpact();

@@ -565,6 +565,7 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
   private var compIndicator: UIView?
 
   private var computerInputView: UIInputView?
+  private var builtComputerHeight: CGFloat = 0
   private var computerHeightConstraint: NSLayoutConstraint?
   private var comboBoxView: UIView?
   private var comboCheckImg: UIImageView?
@@ -599,6 +600,12 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
       self,
       selector: #selector(keyboardFrameChanged(_:)),
       name: UIResponder.keyboardWillChangeFrameNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(keyboardFrameChanged(_:)),
+      name: UIResponder.keyboardDidChangeFrameNotification,
       object: nil
     )
     NotificationCenter.default.addObserver(
@@ -658,11 +665,14 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     guard isOpen, !isComputerMode else { return }
     isComputerMode = true
     updateTabAppearance()
+    // Rebuild UIInputView if the active mobile IME height changed (e.g. user switched IME)
+    // so UIKit never reuses a stale cached inputView height.
+    if abs(builtComputerHeight - measuredImeBodyHeight) >= 0.5 {
+      computerInputView = nil
+      modButtons.removeAll()
+      pageDots.removeAll()
+    }
     let iv = ensureComputerInputView()
-    computerHeightConstraint?.constant = measuredImeBodyHeight
-    iv.frame = CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: measuredImeBodyHeight)
-    iv.setNeedsLayout()
-    iv.layoutIfNeeded()
     UIView.performWithoutAnimation {
       hiddenField.inputView = iv
       hiddenField.reloadInputViews()
@@ -935,6 +945,8 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     ])
 
     self.computerInputView = iv
+    self.builtComputerHeight = measuredImeBodyHeight
+    refreshModifierVisuals()
     return iv
   }
 

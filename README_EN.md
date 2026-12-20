@@ -7,8 +7,9 @@
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
   <p>
+    <code>v0.2.0</code> ·
     <code>iOS (Flutter + Swift Native)</code> ·
-    <code>macOS (Rust Daemon + Menu Bar App)</code> ·
+    <code>macOS (Rust Daemon + SwiftUI Control Center)</code> ·
     <code>USB / AWDL / LAN / BLE</code> ·
     <code>Zero Cloud Relay</code>
   </p>
@@ -16,53 +17,51 @@
 
 ---
 
-## Interface Preview
+## Interface Preview (v0.2.0)
 
-Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hardware finishes — rendered with pure optical luminance layering (zero fake grain), concave scissor-switch keycaps, and a concentric CNC-chamfered Force Touch glass trackpad:
+Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hardware finishes — featuring a consistent 3-tab developer shortcut deck (2 wide `2×1` hero keys + 8 `1×1` keys + Mac core utility row) and a concentric CNC-chamfered Force Touch glass trackpad:
 
 <p align="center">
-  <img src="assets/icon/couchpad-mac-realism.png" width="760" alt="CouchPad Space Black & Classic Silver UI Preview" />
+  <img src="assets/screenshots/couchpad-v020-preview.png" width="760" alt="CouchPad v0.2.0 Space Black & Classic Silver UI Preview" />
 </p>
 
 ---
 
 ## Key Features
 
-### 1. Customizable 4×3 Shortcut Deck + Core Mac Utility Row + Direct Text Input
-- **Tetris-like 4×3 Bento Canvas (up to 12 cells)**: Tap the edit button or long-press any keycap to enter inline edit mode — freely drag to move/swap and resize tiles from `1×1` up to `4×3` with strict zero-overlap collision detection.
-- **Dedicated Mac Core Utility Row**: Always-accessible `esc`, `tab ⇥`, `space`, `delete ⌫`, `return ⏎`, and an **inverted-T arrow cluster** right under your thumb.
-- **Direct Text & Clipboard Send**: Tap the top-bar keyboard button to type arbitrary-length CJK/code/emoji directly at your Mac cursor (losslessly chunked over `CGEvent`) or paste your iPhone clipboard in one tap.
-- **Draggable Split Handle**: Drag the center bar to adjust the keyboard-to-trackpad height ratio (`30%–72%`), double-tap to reset, automatically persisted.
-- **Declarative Hot-Reload (AI Agent Friendly)**: All shortcuts are driven by `desktop/config.yaml` on your Mac and synced live to your iPhone within **250ms** — no app rebuild required.
+### 1. Consistent 3-Tab Developer Deck + Infinite Horizontal Custom Tabs
+- **Unified 4×3 Keycap Chassis**: Ships with 3 aligned tabs — **Recliner Home** (Voice Input + Spotlight `⌘Space`, Switch App, Mission Control, Quick Command `⌘K`, Terminal Interrupt `⌃C`, Copy/Paste/Select All/Screenshot), **Dev & Debug** (Quick Open `⌘P`, Command Palette `⇧⌘P`, Terminal/Sidebar/Find/Save/Reload/DevTools/Tabs), and **Window & Media** (Play/Pause, Fullscreen, Browser Nav, Volume & Brightness).
+- **Standard Presets & One-Tap Slot Swap**: Tap the grid icon to switch between **ADE / IDE / Web Debug** presets or tap any tile to swap actions cleanly.
+- **Infinite Right-Expandable Tabs**: Append as many `- id / name / items` groups as you want in `desktop/config.yaml` (up to 64 groups; >10 items auto-chunk into consecutive pages) — hot-synced to the scrollable tab bar and horizontal `PageView` within **250ms**.
+- **Dedicated Mac Core Utility Row & Direct Text Send**: Always-accessible `esc`, `tab ⇥`, `space`, `delete ⌫`, `return ⏎`, and **inverted-T arrows**, plus one-tap CJK/code/emoji text & clipboard injection at your Mac cursor.
 
-### 2. Full macOS Multi-Touch Trackpad + Drag Lock + Graded Haptics
-- **One-Handed Palm Rejection**: Ignores accidental left/right/bottom grip touches and enforces a 120ms simultaneous chord window for 2-finger right-click.
-- **Dual-Mode Mouse Dragging**: Hold with **1 finger for 0.38s** or **double-tap and hold** to lock left-button dragging (tactile pulse + industrial orange rim + "Drag Lock" HUD pill) for moving windows, selecting text, or dragging files.
-- **All 13 macOS Trackpad Gestures**:
+### 2. Full macOS Multi-Touch Trackpad + Clean Drag Separation + Silent Scrolling
+- **One-Handed Palm Rejection**: Ignores extreme-edge grip touches on first touch without dropping multi-finger gestures; 2-finger right-click enforces a 120ms simultaneous chord window.
+- **Clean Click vs. Drag Separation**: Single-tap, double-tap, and cursor movement never accidentally trigger file drags. Hold stationary with **1 finger for 0.52s** to lock left-button dragging (tactile pulse + orange rim + "Drag Lock" HUD pill).
+- **Silent Multi-Finger Swipes & Two-Way Natural Scroll Sync**: 2-finger scrolling and 3-finger Space switching are completely vibration-free; toggling Natural Scroll on either Mac Control Center or iPhone takes effect immediately.
+- **macOS Multi-Touch Gestures**:
 
 | Gesture | macOS Action |
 | --- | --- |
 | 1-finger slide / tap / double-tap | Move cursor / Left click / Double click |
-| **1-finger hold (0.38s)** or **double-tap + hold** | **Left-button drag (move windows / select text)** |
+| **1-finger hold (0.52s)** | **Left-button drag (move windows / select text / drag files)** |
 | 2-finger simultaneous tap | Right click |
-| 2-finger slide | Smooth inertial 2-axis scrolling (natural scroll toggle) |
+| 2-finger slide | Smooth inertial 2-axis scrolling (silent, synced natural scroll) |
 | 2-finger pinch / spread | Zoom out / Zoom in (`⌘-` / `⌘+`) |
 | 3-finger tap | Look Up (`⌃⌘D`) |
-| 3-finger swipe up / down | Mission Control / App Exposé |
-| 3-finger swipe left / right | Switch Spaces |
+| 3-finger swipe up / down | Mission Control / App Exposé (silent) |
+| 3-finger swipe left / right | Switch Spaces (horizontal-prioritized, silent) |
 | 4-finger spread / pinch | Show Desktop / Spotlight |
 
 ### 3. Dual-Mode Smart Voice Input
 - **Mac Microphone Mode**: Live-enumerates all audio input devices connected to your Mac via **CoreAudio** (built-in mic, wireless receivers, virtual audio devices) so you can switch inputs right from your phone; automatically detects your active macOS IME via Carbon TIS and triggers the matching dictation shortcut (Doubao/ABC → `Fn`, WeType → `Left Ctrl`, Chatterfly → `Left Option`, Apple Pinyin → `F5`).
 - **iPhone Microphone Mode**: Uses native iOS `SFSpeechRecognizer` for live speech-to-text streaming directly into your Mac's active cursor — ideal from across the room.
 
-### 4. Direct connections and recovery
+### 4. Direct Connections, Proxy-Safe LAN Discovery & macOS Control Center
 
-- Auto prefers USB, then nearby discovery on iPhone, then LAN. A replacement connection must complete pairing before taking over. Reconnect runs after disconnects or missed heartbeats. Tap the device name to retry, switch, or forget a computer.
-- The AWDL label identifies Apple Network.framework discovery with `includePeerToPeer`. The system can also route over Wi-Fi. The displayed latency is measured round-trip time.
-- iPhone uses usbmuxd. For Android, authorize USB debugging and run `desktop/scripts/android-usb.sh` or `adb reverse tcp:19421 tcp:19420`.
-- BLE is optional. Enable it in the tray or pass `--ble`, then select automatic Bluetooth fallback or Bluetooth only on the phone. Use trusted environments. Challenge-response authentication does not encrypt the session.
-- [Build the desktop tray](desktop/scripts/README.md) to display the pairing QR code and manage startup at login. Older releases may lack these features.
+- **Seamless Priority Failover (`USB → AWDL → LAN → BLE`)**: Auto prefers USB, then Apple Network.framework peer-to-peer AWDL, then LAN, with optional BLE fallback. Switching connection modes on iPhone takes effect immediately.
+- **Proxy/VPN TUN-Safe LAN Selection**: Automatically filters out `utun*`, `198.18.0.0/15` (Clash/Surge Fake-IP), and link-local virtual interfaces so QR codes and mDNS always advertise your real physical LAN IP.
+- **Native macOS Control Center (`CouchPad.app`)**: Menu bar app paired with a native SwiftUI Control Center window — live connection status, embedded pairing QR code, one-click LAN address copy, visual sliders/toggles for sensitivity, natural scroll, ports, mDNS/USB/BLE, automatic Accessibility permission reload, login item toggle, and live daemon logs.
 
 ---
 

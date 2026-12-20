@@ -7,8 +7,9 @@
     <strong>简体中文</strong> · <a href="README_EN.md">English</a>
   </p>
   <p>
+    <code>v0.2.0</code> ·
     <code>iOS (Flutter + Swift Native)</code> ·
-    <code>macOS (Rust Daemon + Menu Bar App)</code> ·
+    <code>macOS (Rust Daemon + SwiftUI Control Center)</code> ·
     <code>USB / AWDL / LAN / BLE</code> ·
     <code>Zero Cloud Relay</code>
   </p>
@@ -16,52 +17,54 @@
 
 ---
 
-## 界面预览
+## 界面预览（v0.2.0 实机渲染）
 
-支持 **深空黑** 与 **经典银** 两套 MacBook Pro 硬件外观一键切换，采用纯光学明度分层（零伪噪点）、内凹剪刀脚键帽与对称圆角 CNC 触控板设计：
+支持 **深空黑** 与 **经典银** 两套 MacBook Pro 硬件外观一键切换，三栏同构开发者键盘（顶排双 `2×1` 主键 + 下方 8 个 `1×1` 标准键 + 底部 Mac 物理功能行）与对称圆角 Force Touch 触控板设计：
 
 <p align="center">
-  <img src="assets/icon/couchpad-mac-realism.png" width="760" alt="CouchPad Space Black & Classic Silver UI Preview" />
+  <img src="assets/screenshots/couchpad-v020-preview.png" width="760" alt="CouchPad v0.2.0 Space Black & Classic Silver UI Preview" />
 </p>
 
 ---
 
 ## 核心特性
 
-### 1. 自由编排快捷键区 + Mac 核心功能键 + 文字直输
-- **4×3 俄罗斯方块主控台（最多 12 格）**：点击右上角编排按钮或长按任意键帽即可进入编辑模式，支持 `1×1` ~ `4×3` 自由拖动移位、互换位置、四向智能缩放（严格零重叠碰撞检测）。
-- **底部常驻 Mac 核心键**：内置 `esc`、`tab ⇥`、`space`、`delete ⌫`、`return ⏎` 与经典 **倒 T 方向键**，单手拇指触手可及。
-- **顶部键盘直输与剪贴板一键粘贴**：连接后点击状态栏键盘图标，可直接向 Mac 当前光标处输入任意长中英文/代码/表情（自动 UTF-16 分片无损注入）或一键发送 iPhone 剪贴板。
+### 1. 三栏同构开发者快捷键 + 向右无限扩展自定义栏目
+- **三栏同构 4×3 键帽底盘**：内置 **躺椅主控**（语音输入 + 聚焦搜索 `⌘Space`、切应用、调度中心、快捷指令 `⌘K`、终端中断 `⌃C`、复制/粘贴/全选/截屏复制）、**开发联调**（快速打开 `⌘P`、命令面板 `⇧⌘P`、终端/侧栏/查找/保存/刷新/调试面板/切标签）、**窗口媒体**（播放暂停、全屏、浏览器导航与音量/亮度）三栏统一网格，左右翻页零割裂。
+- **标准模板 + 点选换键**：点击右上角宫格按钮一键切换 **ADE 主控 / IDE 编码 / 前端联调** 标准模板，或轻点任意键帽一对一替换，彻底告别复杂拼图操作。
+- **向右无限扩展自定义栏目**：在 `desktop/config.yaml` 末尾按统一 `- id / name / items` 格式继续追加栏目（上限 64 组，单组超 10 键自动向右分页），保存后 **250ms 内自动热同步**到手机顶栏与下方翻页面板。
+- **底部常驻 Mac 核心键 + 顶部文字直输**：内置 `esc`、`tab ⇥`、`space`、`delete ⌫`、`return ⏎` 与 **倒 T 方向键**；顶栏键盘按钮支持向 Mac 光标处无损发送长中英文/代码/表情或一键粘贴 iPhone 剪贴板。
 - **可拖拽比例拉手条**：上下拖动中缝拉手条自由调节键盘区与触控板占比（30%–72%），双击复位并自动持久化。
-- **声明式热重载（支持 AI Agent 定制）**：所有快捷动作由电脑端 `desktop/config.yaml` 驱动，保存后 **250ms 内自动热同步**到 iPhone，无需重编 App。
 
-### 2. 完整 macOS 多指触控板 + 模拟拖动 + 分级触感
-- **防单手握持误触**：自动屏蔽左右边缘与底部边缘手掌误触，双指右键需 120ms 同步落指与合理指距，避免单手操作误触发右键。
-- **双模式模拟左键拖动**：支持**单指原地长按 0.38 秒**或**双击第二下不抬起**进入拖拽锁定（震动反馈 + 橙色边框 + 顶部「拖拽锁定」提示），轻松拖窗口、划选文字、拖文件。
-- **完整 13 项 macOS 手势**：
+### 2. 完整 macOS 多指触控板 + 防误触拖拽 + 静音滚动
+- **防单手握持误触**：空屏首指自动屏蔽左右及底部边缘手掌误触，多指手势不丢指；双指右键需 120ms 同步落指与合理指距。
+- **单击与拖拽彻底分离**：单击/双击与光标移动完全干净分离，避免点完文件移光标误拖；**单指原地长按 0.52 秒**进入拖拽锁定（震动确认 + 橙色边框 + 顶部「拖拽锁定」提示），松手自动释放。
+- **静音平滑滚动与双端同步**：双指滚动与三指切桌面均采用零震动静音设计，自然滚动开关支持在 Mac 控制中心或手机端任一侧即时切换生效。
+- **完整 macOS 多指手势**：
 
 | 手势 | 对应 macOS 操作 |
 | --- | --- |
 | 单指滑动 / 轻点 / 双击 | 移动光标 / 左键单击 / 左键双击 |
-| **单指原地长按 0.38s** 或 **双击按住滑** | **按住左键拖拽（拖窗口 / 划选文本）** |
+| **单指原地长按 0.52s** | **按住左键拖拽（拖窗口 / 划选文本 / 拖文件）** |
 | 双指同时轻点 | 右键单击 |
-| 双指滑动 | 平滑惯性双轴滚动（支持自然滚动开关） |
-| 双指捏合 / 张开 | 放大 / 缩小（`⌘+` / `⌘-`） |
+| 双指滑动 | 平滑惯性双轴滚动（零震动，支持自然滚动双端同步） |
+| 双指捏合 / 张开 | 放大 / 缩小（`⌘-` / `⌘+`） |
 | 三指轻点 | 查词 / 查询（`⌃⌘D`） |
-| 三指上滑 / 下滑 | 调度中心 / 应用窗口 |
-| 三指左滑 / 右滑 | 切换上一个 / 下一个桌面 |
+| 三指上滑 / 下滑 | 调度中心 / 应用窗口（零震动） |
+| 三指左滑 / 右滑 | 切换上一个 / 下一个桌面（横向高灵敏优先，零震动） |
 | 四指张开 / 捏合 | 显示桌面 / 聚焦搜索 |
 
 ### 3. 双模式智能语音输入
 - **Mac 麦克风模式**：通过 macOS CoreAudio API **实时自动枚举**当前 Mac 接入的所有音频输入设备（内置麦、外接无线麦、虚拟声卡等），支持在手机端一键切换输入设备；并自动识别当前输入法触发对应语音听写快捷键（豆包/ABC → `Fn`、微信输入法 → `左 Ctrl`、Chatterfly → `左 Option`、Apple 拼音 → `F5`）。
 - **iPhone 麦克风模式**：调用 iOS 原生 `SFSpeechRecognizer`（支持自动标点与随时取消/发送）实时流式语音识别，识别结果无损注入到 Mac 当前光标处，躺得再远也能清晰输入。
 
-### 4. Apple 原生近场多通道直连与菜单栏托盘
+### 4. Apple 原生近场多通道直连与 macOS 可视化控制中心
 
-- **无感优先级切换（`USB → AWDL 近场无线 → LAN → BLE 备用`）**：新通道通过 HMAC 挑战应答鉴权后平滑接管，不会在握手失败时打断当前连接；iPhone 锁屏唤醒后 0.65 秒内快速探活并秒连恢复。
+- **无感优先级切换（`USB → AWDL 近场无线 → LAN → BLE 备用`）**：新通道通过 HMAC 挑战应答鉴权后平滑接管，不会在握手失败时打断当前连接；手机端切换任意连接模式即点即生效，iPhone 锁屏唤醒后 0.65 秒内快速探活并秒连恢复。
+- **智能过滤代理 TUN / 虚拟网卡**：自动排除 Clash/VPN 的 `utun*`、`198.18.0.0/15` 与 Link-Local 虚拟接口，精准锁定真实物理局域网 IP 写入二维码并用于 mDNS 广播。
 - **AWDL 类 AirDrop 近场直连**：基于 Apple `Network.framework`（`includePeerToPeer = true`）发现并优先连接 Mac 的 `CouchPad-AWDL` 桥接服务，绕开路由器 AP 隔离，无需走 AirDrop 文件分享弹窗。
 - **USB 零延迟直连**：基于 macOS 系统级 `usbmuxd` 自动监听插拔并直通 iPhone 本地端口，延迟 `< 1 ms`。
-- **macOS 原生菜单栏应用（`CouchPad.app`）**：实时显示 iPhone 连接通道状态、辅助功能权限自检与一键跳转授权、菜单栏内存绘制配对二维码、快捷打开 `config.yaml` 与开机自启（`SMAppService`）；媒体控制采用原生 `NSEvent` 硬件媒体键（播放/暂停、上下曲、音量、亮度），不抢焦点、不误触输入。
+- **macOS 原生控制中心与菜单栏应用（`CouchPad.app`）**：内置 SwiftUI 三分区可视化控制中心（连接与配对 / 触控与服务设置 / 快捷键与实时日志），支持内嵌可扫二维码、一键复制局域网地址、可视化滑块调节指针灵敏度/自然滚动/端口/mDNS/USB/BLE 开关、辅助功能授权检测与自动重启生效、开机自启（`SMAppService`），且优先使用 Apple Development 证书签名避免升级掉权限。
 
 ---
 
@@ -137,8 +140,12 @@ CouchPad/
 │   │   ├── couchpad-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows 输入注入
 │   │   ├── couchpad-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
 │   │   └── couchpad-daemon/     # 主守护进程、config.yaml 热重载、会话管理
-│   ├── scripts/android-usb.sh   # Android adb reverse 辅助脚本
-│   └── config.example.yaml      # 快捷键配置模板
+│   ├── scripts/
+│   │   ├── ControlCenterView.swift  # macOS 原生 SwiftUI 控制中心界面
+│   │   ├── Tray.swift               # 菜单栏常驻应用、守护进程管理与配置安全写回
+│   │   ├── release-macos.sh         # 一键打包并签名 CouchPad.app
+│   │   └── android-usb.sh           # Android adb reverse 辅助脚本
+│   └── config.example.yaml          # 三栏标准模板 + 向右无限扩展自定义栏目模板
 ├── mobile/                      # Flutter 客户端（iOS / Android）
 │   ├── ios/Runner/              # 原生 AWDL Channel & iOS Speech Channel
 │   └── lib/

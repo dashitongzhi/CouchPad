@@ -586,6 +586,9 @@ impl MacInputBackend {
             if let Some(cs) = click_state {
                 CGEventSetIntegerValueField(ev, K_CG_MOUSE_EVENT_CLICK_STATE, cs);
             }
+            // Clear any stale modifier flags (e.g. Command/Control from prior hotkeys)
+            // so clicking Dock icons never turns into Cmd+Click (Reveal in Finder) or Ctrl+Click.
+            CGEventSetFlags(ev, 0);
             CGEventPost(K_CG_HID_EVENT_TAP, ev);
             CFRelease(ev);
         }

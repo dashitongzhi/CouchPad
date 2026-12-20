@@ -102,10 +102,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
     }
 
     final safeBottom = bottomPad > 0 ? bottomPad : 8.0;
-    final keyAreaHeight = (_fixedBodyHeight - safeBottom - 66.0).clamp(
-      240.0,
-      340.0,
-    );
 
     // Full UU-style computer keyboard docked at bottom with height matched to native IME
     return Positioned(
@@ -122,13 +118,12 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
             SizedBox(
               height: _fixedBodyHeight,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(6, 8, 6, safeBottom),
+                padding: EdgeInsets.fromLTRB(6, 6, 6, safeBottom),
                 child: Column(
                   children: [
                     _buildModifierRow(),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: keyAreaHeight,
+                    const SizedBox(height: 5),
+                    Expanded(
                       child: PageView(
                         controller: _pageCtrl,
                         onPageChanged: (i) => setState(() => _pageIndex = i),
@@ -138,7 +133,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
                         ],
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(height: 6),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -253,7 +248,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
 
   Widget _buildModifierRow() {
     return SizedBox(
-      height: 44,
+      height: 38,
       child: Row(
         children: [
           Expanded(
@@ -367,8 +362,8 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
       children: [
         Expanded(
           child: _keyRow([
-            _VKey('_', '-', sub: '_', code: '-'),
-            _VKey('=', '+', sub: '+', code: '='),
+            _VKey('-', '-', sub: '_', code: '-'),
+            _VKey('=', '=', sub: '+', code: '='),
             _VKey('[  {', '[', code: '['),
             _VKey(']  }', ']', code: ']'),
             _VKey('|  \\', '\\', code: '\\'),

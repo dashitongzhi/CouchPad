@@ -165,6 +165,12 @@ Core development prioritizes a first-class **macOS + iOS** experience. Planned f
 
 ---
 
+## Community & Acknowledgements
+
+Special thanks to the [LINUX DO](https://linux.do) community for discussions, inspiration, and feedback.
+
+---
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).

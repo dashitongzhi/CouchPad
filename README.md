@@ -169,6 +169,12 @@ CouchPad/
 
 ---
 
+## 社区与致谢
+
+感谢 [LINUX DO](https://linux.do) 社区与各位佬友的交流与反馈，欢迎在社区一起讨论和提建议。
+
+---
+
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。

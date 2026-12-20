@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -33,6 +35,8 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
   final PageController _pageCtrl = PageController();
   int _pageIndex = 0;
   late double _fixedBodyHeight;
+  double _lastRawInset = 0;
+  Timer? _imeSettleTimer;
 
   bool _comboMode = false;
   bool _ctrl = false;
@@ -48,8 +52,33 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
 
   @override
   void dispose() {
+    _imeSettleTimer?.cancel();
     _pageCtrl.dispose();
     super.dispose();
+  }
+
+  void _scheduleImeHeightCalibration(double kbdInset) {
+    if (widget.activeTab != VirtualKeyboardTab.ime || kbdInset < 180) return;
+    if ((kbdInset - _lastRawInset).abs() < 0.5) return;
+    _lastRawInset = kbdInset;
+
+    // Expanding to a taller IME updates immediately so the bar never gets covered.
+    if (kbdInset > _fixedBodyHeight + 0.5) {
+      _fixedBodyHeight = kbdInset;
+      widget.onImeHeightMeasured(kbdInset);
+    }
+
+    // Shrinking to a shorter IME (e.g. switching mobile IME) waits 220ms to ensure
+    // the keyboard animation has settled rather than reacting mid-slide.
+    _imeSettleTimer?.cancel();
+    _imeSettleTimer = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted || widget.activeTab != VirtualKeyboardTab.ime) return;
+      final settled = MediaQuery.of(context).viewInsets.bottom;
+      if (settled >= 180 && (settled - _fixedBodyHeight).abs() >= 1.0) {
+        setState(() => _fixedBodyHeight = settled);
+        widget.onImeHeightMeasured(settled);
+      }
+    });
   }
 
   void _toggleModifier(String mod) {
@@ -95,28 +124,16 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final kbdInset = MediaQuery.of(context).viewInsets.bottom;
 
-    // Continuously calibrate against the exact live iOS IME height whenever the IME is open,
-    // and persist it so the computer keyboard always matches the active mobile IME height 1:1.
-    if (widget.activeTab == VirtualKeyboardTab.ime && kbdInset >= 220) {
-      if ((kbdInset - _fixedBodyHeight).abs() >= 1.0) {
-        _fixedBodyHeight = kbdInset;
-        widget.onImeHeightMeasured(kbdInset);
-      }
-    }
+    _scheduleImeHeightCalibration(kbdInset);
 
-    if (widget.activeTab == VirtualKeyboardTab.ime) {
-      final anchorBottom = kbdInset >= 220 ? kbdInset : _fixedBodyHeight;
-      return Positioned(
-        left: 0,
-        right: 0,
-        bottom: anchorBottom,
-        child: _buildHeaderBar(),
-      );
-    }
-
+    final isIme = widget.activeTab == VirtualKeyboardTab.ime;
     final safeBottom = bottomPad > 0 ? bottomPad : 8.0;
+    // Keep the container height strictly locked to max(live IME inset, calibrated IME height)
+    // so switching IME <-> Computer Keyboard NEVER dips or jumps the header bar.
+    final bodyHeight = isIme
+        ? math.max(kbdInset, _fixedBodyHeight)
+        : _fixedBodyHeight;
 
-    // Full UU-style computer keyboard docked at bottom with height matched to native IME
     return Positioned(
       left: 0,
       right: 0,
@@ -129,35 +146,38 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
           children: [
             _buildHeaderBar(),
             SizedBox(
-              height: _fixedBodyHeight,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(6, 6, 6, safeBottom),
-                child: Column(
-                  children: [
-                    _buildModifierRow(),
-                    const SizedBox(height: 5),
-                    Expanded(
-                      child: PageView(
-                        controller: _pageCtrl,
-                        onPageChanged: (i) => setState(() => _pageIndex = i),
+              height: bodyHeight,
+              child: isIme
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: EdgeInsets.fromLTRB(6, 6, 6, safeBottom),
+                      child: Column(
                         children: [
-                          _buildMainKeyboardPage(),
-                          _buildFunctionKeyboardPage(),
+                          _buildModifierRow(),
+                          const SizedBox(height: 5),
+                          Expanded(
+                            child: PageView(
+                              controller: _pageCtrl,
+                              onPageChanged: (i) =>
+                                  setState(() => _pageIndex = i),
+                              children: [
+                                _buildMainKeyboardPage(),
+                                _buildFunctionKeyboardPage(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              _pageIndicator(0),
+                              const SizedBox(width: 8),
+                              _pageIndicator(1),
+                            ],
+                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _pageIndicator(0),
-                        const SizedBox(width: 8),
-                        _pageIndicator(1),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
             ),
           ],
         ),

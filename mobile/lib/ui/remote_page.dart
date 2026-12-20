@@ -26,7 +26,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   bool _editMode = false;
   bool _draggingSplit = false;
   bool _keyboardOverlayOpen = false;
-  VirtualKeyboardTab _keyboardTab = VirtualKeyboardTab.computer;
+  VirtualKeyboardTab _keyboardTab = VirtualKeyboardTab.ime;
   bool _kbdInternalUpdate = false;
   late final TextEditingController _liveKbdCtrl;
   final FocusNode _liveKbdFocus = FocusNode();
@@ -145,13 +145,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (_keyboardOverlayOpen) {
       _closeVirtualKeyboard();
     } else {
+      // Always default to mobile IME keyboard first so height calibrates naturally
       setState(() {
+        _keyboardTab = VirtualKeyboardTab.ime;
         _keyboardOverlayOpen = true;
       });
-      if (_keyboardTab == VirtualKeyboardTab.ime) {
-        _resetLiveKeyboardSentinel();
-        _liveKbdFocus.requestFocus();
-      }
+      _resetLiveKeyboardSentinel();
+      _liveKbdFocus.requestFocus();
     }
   }
 

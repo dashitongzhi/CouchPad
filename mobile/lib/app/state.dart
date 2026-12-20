@@ -75,6 +75,12 @@ class CouchPadController extends ChangeNotifier {
 
   ConnectionStatus status = ConnectionStatus.disconnected;
   String activeChannel = '';
+  String get activeChannelLabel => switch (activeChannel) {
+    'USB' => 'USB',
+    'AWDL' || 'LAN' => '局域网',
+    'BLE' => '蓝牙',
+    _ => activeChannel,
+  };
   String statusDetail = '未配对';
   int? rttMs;
 

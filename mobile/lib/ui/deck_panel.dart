@@ -1014,7 +1014,7 @@ class _DeckPanelState extends State<DeckPanel> {
               ),
               const SizedBox(height: 6),
               Text(
-                '配对一次后自动记住设备，下次插线或 AWDL 无线即连',
+                '配对一次后自动记住设备，下次插线或局域网即连',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: CouchColors.textSecondary,

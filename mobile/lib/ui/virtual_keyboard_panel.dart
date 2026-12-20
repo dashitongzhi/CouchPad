@@ -128,8 +128,9 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
 
     final isIme = widget.activeTab == VirtualKeyboardTab.ime;
     final safeBottom = bottomPad > 0 ? bottomPad : 8.0;
-    // Keep the container height strictly locked to max(live IME inset, calibrated IME height)
-    // so switching IME <-> Computer Keyboard NEVER dips or jumps the header bar.
+    // Keep the computer keyboard permanently mounted underneath at the exact IME height:
+    // switching IME <-> Computer Keyboard simply covers or reveals the underlying layer
+    // without black flashes, height dips, or bottom jumps.
     final bodyHeight = isIme
         ? math.max(kbdInset, _fixedBodyHeight)
         : _fixedBodyHeight;
@@ -147,37 +148,50 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
             _buildHeaderBar(),
             SizedBox(
               height: bodyHeight,
-              child: isIme
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: EdgeInsets.fromLTRB(6, 6, 6, safeBottom),
-                      child: Column(
-                        children: [
-                          _buildModifierRow(),
-                          const SizedBox(height: 5),
-                          Expanded(
-                            child: PageView(
-                              controller: _pageCtrl,
-                              onPageChanged: (i) =>
-                                  setState(() => _pageIndex = i),
-                              children: [
-                                _buildMainKeyboardPage(),
-                                _buildFunctionKeyboardPage(),
-                              ],
+              child: IgnorePointer(
+                ignoring: isIme,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(0, 6, 0, safeBottom),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: _buildModifierRow(),
+                      ),
+                      const SizedBox(height: 5),
+                      Expanded(
+                        child: PageView(
+                          controller: _pageCtrl,
+                          onPageChanged: (i) => setState(() => _pageIndex = i),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: _buildMainKeyboardPage(),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _pageIndicator(0),
-                              const SizedBox(width: 8),
-                              _pageIndicator(1),
-                            ],
-                          ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: _buildFunctionKeyboardPage(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _pageIndicator(0),
+                          const SizedBox(width: 8),
+                          _pageIndicator(1),
                         ],
                       ),
-                    ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
         ),

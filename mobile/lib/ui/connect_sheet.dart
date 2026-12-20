@@ -80,7 +80,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
         int.tryParse(_usbPortCtrl.text.trim()) == null ||
         (_mode == ConnectionMode.lanOnly && _hostCtrl.text.trim().isEmpty) ||
         _tokenCtrl.text.trim().isEmpty) {
-      setState(() => _error = '请填写配对 Token、有效端口 (1–65535)，仅 LAN 模式需填写电脑地址');
+      setState(() => _error = '请填写配对 Token、有效端口 (1–65535)，仅局域网模式需填写电脑地址');
       return;
     }
     final sensChanged =
@@ -379,7 +379,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 const SizedBox(width: 6),
                 _modeChip(ConnectionMode.usbOnly, '仅 USB'),
                 const SizedBox(width: 6),
-                _modeChip(ConnectionMode.lanOnly, '仅 LAN'),
+                _modeChip(ConnectionMode.lanOnly, '仅局域网'),
                 const SizedBox(width: 6),
                 _modeChip(ConnectionMode.bleOnly, '仅蓝牙'),
               ],
@@ -390,7 +390,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 ConnectionMode.bleOnly =>
                   '需在 Mac 控制中心开启「蓝牙备用通道 (BLE)」后使用。',
                 ConnectionMode.auto || ConnectionMode.autoBle =>
-                  '优先 USB 有线，其次 AWDL 近场无线（类 AirDrop 免路由直连）与局域网。',
+                  '优先 USB 有线，其次局域网无线直连。',
                 ConnectionMode.usbOnly => '使用数据线连接 Mac，首次插线请在 iPhone 上点击信任此电脑。',
                 ConnectionMode.lanOnly => '直连 Mac 局域网（支持普通 Wi-Fi 或 Tailscale）。',
               },
@@ -405,7 +405,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                     Expanded(
                       child: Text(
                         c.isConnected
-                            ? '${c.hostName} · ${c.activeChannel} 已连接'
+                            ? '${c.hostName} · ${c.activeChannelLabel} 已连接'
                             : c.statusDetail,
                         style: TextStyle(
                           color: CouchColors.textPrimary,

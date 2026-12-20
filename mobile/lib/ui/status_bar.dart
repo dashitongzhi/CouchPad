@@ -30,8 +30,8 @@ class CouchStatusBar extends StatelessWidget {
       ConnectionStatus.connected => (
         CouchColors.appleGreen,
         controller.rttMs != null
-            ? '${controller.activeChannel} · ${controller.rttMs} ms'
-            : controller.activeChannel,
+            ? '${controller.activeChannelLabel} · ${controller.rttMs} ms'
+            : controller.activeChannelLabel,
       ),
       ConnectionStatus.listening => (
         CouchColors.appleAmber,

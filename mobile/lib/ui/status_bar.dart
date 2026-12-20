@@ -9,6 +9,7 @@ import '../transport/couchpad_client.dart';
 class CouchStatusBar extends StatelessWidget {
   final CouchPadController controller;
   final bool editMode;
+  final bool keyboardActive;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenEditor;
   final VoidCallback onOpenTextInput;
@@ -17,6 +18,7 @@ class CouchStatusBar extends StatelessWidget {
     super.key,
     required this.controller,
     this.editMode = false,
+    this.keyboardActive = false,
     required this.onOpenSettings,
     required this.onOpenEditor,
     required this.onOpenTextInput,
@@ -124,7 +126,8 @@ class CouchStatusBar extends StatelessWidget {
             if (controller.isConnected) ...[
               _HeaderIconButton(
                 icon: lc.LucideIcons.keyboard,
-                tooltip: '文字直输与剪贴板',
+                tooltip: '实时无线键盘',
+                active: keyboardActive,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   onOpenTextInput();

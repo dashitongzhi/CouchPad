@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart' as lc;
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -21,9 +20,14 @@ class RemotePage extends StatefulWidget {
 }
 
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
+  static const _kbdSentinel = '\u200B';
   int _lastToastSeq = 0;
   bool _editMode = false;
   bool _draggingSplit = false;
+  bool _keyboardActive = false;
+  bool _kbdInternalUpdate = false;
+  late final TextEditingController _liveKbdCtrl;
+  final FocusNode _liveKbdFocus = FocusNode();
 
   @override
   void initState() {
@@ -31,14 +35,68 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WakelockPlus.enable();
     widget.controller.addListener(_onControllerUpdate);
+    _liveKbdCtrl = TextEditingController(text: _kbdSentinel);
+    _liveKbdCtrl.selection = const TextSelection.collapsed(offset: 1);
+    _liveKbdCtrl.addListener(_onLiveKeyboardChanged);
+    _liveKbdFocus.addListener(_onLiveKeyboardFocusChanged);
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerUpdate);
     WidgetsBinding.instance.removeObserver(this);
+    _liveKbdCtrl.removeListener(_onLiveKeyboardChanged);
+    _liveKbdFocus.removeListener(_onLiveKeyboardFocusChanged);
+    _liveKbdCtrl.dispose();
+    _liveKbdFocus.dispose();
     WakelockPlus.disable();
     super.dispose();
+  }
+
+  void _onLiveKeyboardFocusChanged() {
+    if (mounted && _keyboardActive != _liveKbdFocus.hasFocus) {
+      setState(() => _keyboardActive = _liveKbdFocus.hasFocus);
+    }
+  }
+
+  void _resetLiveKeyboardSentinel() {
+    _kbdInternalUpdate = true;
+    _liveKbdCtrl.value = const TextEditingValue(
+      text: _kbdSentinel,
+      selection: TextSelection.collapsed(offset: 1),
+    );
+    _kbdInternalUpdate = false;
+  }
+
+  void _onLiveKeyboardChanged() {
+    if (_kbdInternalUpdate) return;
+    final val = _liveKbdCtrl.value;
+    if (val.composing.isValid && !val.composing.isCollapsed) {
+      return;
+    }
+    final raw = val.text;
+    if (raw.isEmpty) {
+      widget.controller.triggerAction('__key_backspace');
+      _resetLiveKeyboardSentinel();
+      return;
+    }
+    final clean = raw.replaceAll(_kbdSentinel, '');
+    if (clean.isEmpty) return;
+
+    if (clean.contains('\n')) {
+      final parts = clean.split('\n');
+      for (int i = 0; i < parts.length; i++) {
+        if (parts[i].isNotEmpty) {
+          widget.controller.sendText(parts[i], submitReturn: false);
+        }
+        if (i < parts.length - 1) {
+          widget.controller.triggerAction('__key_return');
+        }
+      }
+    } else {
+      widget.controller.sendText(clean, submitReturn: false);
+    }
+    _resetLiveKeyboardSentinel();
   }
 
   @override
@@ -73,13 +131,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _openTextInputSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.16),
-      builder: (_) => _QuickTextSheet(controller: widget.controller),
-    );
+    if (_liveKbdFocus.hasFocus) {
+      _liveKbdFocus.unfocus();
+    } else {
+      _resetLiveKeyboardSentinel();
+      _liveKbdFocus.requestFocus();
+    }
   }
 
   void _toggleEditMode() {
@@ -90,9 +147,32 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isSilver = CouchColors.current.brightness == Brightness.light;
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: CouchColors.bgCanvas,
       body: Stack(
         children: [
+          // Zero-footprint invisible live keyboard bridge: overlays native iOS keyboard
+          // on top without shifting or compressing the layout above.
+          Positioned(
+            left: -200,
+            top: -200,
+            width: 1,
+            height: 1,
+            child: Opacity(
+              opacity: 0,
+              child: TextField(
+                controller: _liveKbdCtrl,
+                focusNode: _liveKbdFocus,
+                autocorrect: true,
+                enableSuggestions: true,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) {
+                  widget.controller.triggerAction('__key_return');
+                  _liveKbdFocus.requestFocus();
+                },
+              ),
+            ),
+          ),
           // Real MacBook Pro anodized aluminum: zero fake grain, 4-layer optical luminance layering
           Positioned.fill(
             child: DecoratedBox(
@@ -177,6 +257,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   CouchStatusBar(
                     controller: widget.controller,
                     editMode: _editMode,
+                    keyboardActive: _keyboardActive,
                     onOpenSettings: _openSettings,
                     onOpenEditor: _toggleEditMode,
                     onOpenTextInput: _openTextInputSheet,
@@ -376,201 +457,6 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ),
         ),
         ],
-      ),
-    );
-  }
-}
-
-class _QuickTextSheet extends StatefulWidget {
-  final CouchPadController controller;
-
-  const _QuickTextSheet({required this.controller});
-
-  @override
-  State<_QuickTextSheet> createState() => _QuickTextSheetState();
-}
-
-class _QuickTextSheetState extends State<_QuickTextSheet> {
-  static const _sentinel = '\u200B';
-  late final TextEditingController _textCtrl;
-  final FocusNode _focusNode = FocusNode();
-  bool _internalUpdate = false;
-  String _lastSentPreview = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _textCtrl = TextEditingController(text: _sentinel);
-    _textCtrl.selection = const TextSelection.collapsed(offset: 1);
-    _textCtrl.addListener(_onTextChanged);
-  }
-
-  @override
-  void dispose() {
-    _textCtrl.removeListener(_onTextChanged);
-    _textCtrl.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  void _resetSentinel() {
-    _internalUpdate = true;
-    _textCtrl.value = const TextEditingValue(
-      text: _sentinel,
-      selection: TextSelection.collapsed(offset: 1),
-    );
-    _internalUpdate = false;
-  }
-
-  void _onTextChanged() {
-    if (_internalUpdate) return;
-    final val = _textCtrl.value;
-    // Wait until IME composing finishes (e.g. Chinese pinyin candidate selection)
-    if (val.composing.isValid && !val.composing.isCollapsed) {
-      return;
-    }
-
-    final raw = val.text;
-    if (raw.isEmpty) {
-      // Backspace deleted the sentinel -> forward live backspace to Mac
-      widget.controller.triggerAction('__key_backspace');
-      _resetSentinel();
-      return;
-    }
-
-    final clean = raw.replaceAll(_sentinel, '');
-    if (clean.isEmpty) return;
-
-    // Split newlines so Enter keys execute as real Return events on Mac
-    if (clean.contains('\n')) {
-      final parts = clean.split('\n');
-      for (int i = 0; i < parts.length; i++) {
-        if (parts[i].isNotEmpty) {
-          widget.controller.sendText(parts[i], submitReturn: false);
-        }
-        if (i < parts.length - 1) {
-          widget.controller.triggerAction('__key_return');
-        }
-      }
-    } else {
-      widget.controller.sendText(clean, submitReturn: false);
-    }
-
-    if (mounted) {
-      setState(() {
-        final next = '$_lastSentPreview$clean';
-        _lastSentPreview = next.length > 26
-            ? next.substring(next.length - 26)
-            : next;
-      });
-    }
-    _resetSentinel();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        decoration: BoxDecoration(
-          color: CouchColors.bgPanel,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border(top: BorderSide(color: CouchColors.borderStrong)),
-        ),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-        child: Row(
-          children: [
-            Icon(
-              lc.LucideIcons.keyboard,
-              size: 15,
-              color: CouchColors.appleGreen,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _textCtrl,
-                focusNode: _focusNode,
-                autofocus: true,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) {
-                  widget.controller.triggerAction('__key_return');
-                  _focusNode.requestFocus();
-                },
-                style: TextStyle(
-                  color: CouchColors.textPrimary,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: _lastSentPreview.isEmpty
-                      ? '实时直输到 Mac 光标处（打字即上屏）'
-                      : '已输入：$_lastSentPreview',
-                  hintStyle: TextStyle(
-                    color: CouchColors.textMuted,
-                    fontSize: 12.5,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            GestureDetector(
-              onTap: () async {
-                HapticFeedback.selectionClick();
-                await widget.controller.sendClipboardToMac();
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: CouchColors.toolbarChipBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: CouchColors.borderSubtle),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      lc.LucideIcons.clipboard,
-                      size: 12.5,
-                      color: CouchColors.appleBlue,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '粘贴',
-                      style: TextStyle(
-                        color: CouchColors.appleBlue,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: CouchColors.toolbarChipBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: CouchColors.borderSubtle),
-                ),
-                child: Icon(
-                  lc.LucideIcons.x,
-                  size: 14,
-                  color: CouchColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

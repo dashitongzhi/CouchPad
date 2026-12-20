@@ -729,6 +729,14 @@ class _DeckPanelState extends State<DeckPanel> {
                   item.id == 'voice_input' &&
                   widget.controller.voiceTriggerMode ==
                       VoiceTriggerMode.holdToSpeak,
+              onHoldStart: () {
+                HapticFeedback.lightImpact();
+                widget.controller.beginVoiceHold();
+              },
+              onHoldEnd: () {
+                HapticFeedback.selectionClick();
+                widget.controller.endVoiceHold();
+              },
               onTap: () {
                 HapticFeedback.lightImpact();
                 widget.controller.triggerAction(item.id);
@@ -1123,6 +1131,8 @@ class _MagicKeycap extends StatefulWidget {
   final bool recordingActive;
   final bool editModeOutline;
   final bool holdToTrigger;
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -1134,6 +1144,8 @@ class _MagicKeycap extends StatefulWidget {
     this.recordingActive = false,
     this.editModeOutline = false,
     this.holdToTrigger = false,
+    this.onHoldStart,
+    this.onHoldEnd,
     required this.onTap,
     this.onLongPress,
   });
@@ -1158,21 +1170,25 @@ class _MagicKeycapState extends State<_MagicKeycap> {
           ? (_) {
               setState(() => _pressed = true);
               if (widget.holdToTrigger) {
-                widget.onTap();
+                widget.onHoldStart?.call();
               }
             }
           : null,
       onTapUp: widget.enabled
           ? (_) {
               setState(() => _pressed = false);
-              widget.onTap();
+              if (widget.holdToTrigger) {
+                widget.onHoldEnd?.call();
+              } else {
+                widget.onTap();
+              }
             }
           : null,
       onTapCancel: () {
         if (_pressed) {
           setState(() => _pressed = false);
           if (widget.holdToTrigger && widget.enabled) {
-            widget.onTap();
+            widget.onHoldEnd?.call();
           }
         }
       },

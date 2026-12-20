@@ -287,6 +287,18 @@ async fn run_session(
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
                             }
+                            "__voice_hold_down" => {
+                                match input.send_media("voice_hold_down") {
+                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
+                                    Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
+                                }
+                            }
+                            "__voice_hold_up" => {
+                                match input.send_media("voice_hold_up") {
+                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
+                                    Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
+                                }
+                            }
                             id if id.starts_with("__hk:") => {
                                 let raw = &id["__hk:".len()..];
                                 let keys: Vec<String> = raw

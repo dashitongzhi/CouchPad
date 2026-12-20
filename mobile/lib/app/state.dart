@@ -623,6 +623,30 @@ class CouchPadController extends ChangeNotifier {
     }
   }
 
+  void beginVoiceHold() {
+    if (voiceSource == VoiceInputSource.phoneMic) {
+      if (!isPhoneVoiceRecording) {
+        _togglePhoneMicVoice();
+      }
+      return;
+    }
+    if (selectedMacAudioInput.isNotEmpty &&
+        selectedMacAudioInput != 'system') {
+      _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
+    }
+    _client.triggerAction('__voice_hold_down');
+  }
+
+  void endVoiceHold() {
+    if (voiceSource == VoiceInputSource.phoneMic) {
+      if (isPhoneVoiceRecording) {
+        _togglePhoneMicVoice();
+      }
+      return;
+    }
+    _client.triggerAction('__voice_hold_up');
+  }
+
   void triggerAction(String id) {
     if (id == 'voice_input') {
       if (voiceSource == VoiceInputSource.phoneMic) {

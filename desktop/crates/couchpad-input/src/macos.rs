@@ -3,7 +3,7 @@ use anyhow::{bail, Result};
 use couchpad_protocol::{MouseButtonAction, MouseButtonKind};
 use std::ffi::c_void;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -343,9 +343,10 @@ fn read_macos_dictation_hotkey() -> Option<(u16, u64)> {
     None
 }
 
-/// Detect active macOS input method via Carbon TIS and trigger its native voice-input hotkey,
-/// automatically honoring macOS System Dictation shortcut (#164) when configured.
-fn trigger_smart_voice_input() {
+static HELD_VOICE_KEYCODE: AtomicU16 = AtomicU16::new(0);
+static HELD_VOICE_IS_MOD: AtomicBool = AtomicBool::new(false);
+
+fn resolve_voice_key_spec() -> (u16, u64, bool, bool) {
     let combined = unsafe {
         let src = TISCopyCurrentKeyboardInputSource();
         if src.is_null() {
@@ -360,40 +361,85 @@ fn trigger_smart_voice_input() {
 
     if combined.contains("wetype") {
         // 微信输入法 -> Left Control (keycode 59)
-        post_modifier_tap(59, K_CG_EVENT_FLAG_MASK_CONTROL | NX_DEVICE_LCTL_KEY_MASK);
+        (59, K_CG_EVENT_FLAG_MASK_CONTROL | NX_DEVICE_LCTL_KEY_MASK, true, false)
     } else if combined.contains("chatterfly") {
         // Chatterfly -> Left Option (keycode 58)
-        post_modifier_tap(58, K_CG_EVENT_FLAG_MASK_ALTERNATE | NX_DEVICE_LALT_KEY_MASK);
+        (58, K_CG_EVENT_FLAG_MASK_ALTERNATE | NX_DEVICE_LALT_KEY_MASK, true, false)
     } else if combined.contains("doubao") {
         // 豆包输入法 -> Fn (keycode 63)
-        post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
-    } else if combined.contains("sogou") || combined.contains("baidu") || combined.contains("iflytek") {
-        // 搜狗 / 百度 / 讯飞等第三方中文输入法 -> 优先走系统听写快捷键，未配置时回退 Fn
-        if let Some((kc, flags)) = read_macos_dictation_hotkey() {
-            post_key_with_flags(kc, flags);
-        } else {
-            post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
-        }
-    } else if combined.contains("com.apple.inputmethod.scim")
-        || combined.contains("com.apple.inputmethod.tcim")
-        || combined.contains("keylayout")
-    {
-        // Apple 原生拼音 / ABC 等系统输入法：优先读取系统设置中的听写快捷键 (#164)，
-        // 未自定义时：中文拼音发 F5 听写键 (keycode 176)，英文 ABC 发 Fn (keycode 63)
-        if let Some((kc, flags)) = read_macos_dictation_hotkey() {
-            post_key_with_flags(kc, flags);
-        } else if combined.contains("com.apple.inputmethod.scim")
-            || combined.contains("com.apple.inputmethod.tcim")
-        {
-            post_key_with_flags(176, 0);
-        } else {
-            post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+        (63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN, true, false)
+    } else if let Some((kc, flags)) = read_macos_dictation_hotkey() {
+        // 遵循 macOS 系统设置 -> 键盘 -> 听写自定义快捷键 (#164)
+        (kc, flags, false, false)
+    } else {
+        // Apple 原生拼音 / ABC / 其他输入法：使用双按 Fn 触发系统听写（不再发 F5 keycode 176，避免误唤 Siri）
+        (63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN, true, true)
+    }
+}
+
+/// Detect active macOS input method via Carbon TIS and trigger its native voice-input hotkey,
+/// automatically honoring macOS System Dictation shortcut (#164) and avoiding F5/Siri conflicts.
+fn trigger_smart_voice_input() {
+    let (kc, flags, is_mod, double_tap) = resolve_voice_key_spec();
+    if is_mod {
+        post_modifier_tap(kc, flags);
+        if double_tap {
+            thread::sleep(Duration::from_millis(85));
+            post_modifier_tap(kc, flags);
         }
     } else {
-        if let Some((kc, flags)) = read_macos_dictation_hotkey() {
-            post_key_with_flags(kc, flags);
-        } else {
-            post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+        post_key_with_flags(kc, flags);
+    }
+}
+
+fn trigger_voice_hold_down() {
+    let (kc, flags, is_mod, double_tap) = resolve_voice_key_spec();
+    if double_tap {
+        // Apple native dictation has no hold-to-speak key; toggle cleanly with double-Fn instead of holding F5/Siri
+        post_modifier_tap(kc, flags);
+        thread::sleep(Duration::from_millis(85));
+        post_modifier_tap(kc, flags);
+        HELD_VOICE_KEYCODE.store(0xFFFF, Ordering::Relaxed);
+        HELD_VOICE_IS_MOD.store(true, Ordering::Relaxed);
+        return;
+    }
+    HELD_VOICE_KEYCODE.store(kc, Ordering::Relaxed);
+    HELD_VOICE_IS_MOD.store(is_mod, Ordering::Relaxed);
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), kc, true);
+        if !down.is_null() {
+            if is_mod {
+                CGEventSetType(down, K_CG_EVENT_FLAGS_CHANGED);
+            }
+            if flags != 0 {
+                CGEventSetFlags(down, flags);
+            }
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+            CFRelease(down);
+        }
+    }
+}
+
+fn trigger_voice_hold_up() {
+    let kc = HELD_VOICE_KEYCODE.swap(0, Ordering::Relaxed);
+    let is_mod = HELD_VOICE_IS_MOD.swap(false, Ordering::Relaxed);
+    if kc == 0 {
+        return;
+    }
+    if kc == 0xFFFF {
+        // End Apple native dictation cleanly with Return/Done (single Fn tap ends dictation without invoking Siri)
+        post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+        return;
+    }
+    unsafe {
+        let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), kc, false);
+        if !up.is_null() {
+            if is_mod {
+                CGEventSetType(up, K_CG_EVENT_FLAGS_CHANGED);
+            }
+            CGEventSetFlags(up, 0);
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(up);
         }
     }
 }
@@ -864,6 +910,12 @@ impl InputBackend for MacInputBackend {
             }
             "voice_input" => {
                 trigger_smart_voice_input();
+            }
+            "voice_hold_down" => {
+                trigger_voice_hold_down();
+            }
+            "voice_hold_up" => {
+                trigger_voice_hold_up();
             }
             other => bail!("unsupported media command: {}", other),
         }

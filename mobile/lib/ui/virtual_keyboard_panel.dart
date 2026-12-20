@@ -9,6 +9,8 @@ enum VirtualKeyboardTab { ime, computer }
 /// - "电脑键盘": 2-page swipeable physical Mac keyboard with [☐ 组合键模式] + [Control / Shift / Option / ⌘]
 class VirtualKeyboardOverlay extends StatefulWidget {
   final VirtualKeyboardTab activeTab;
+  final double imeHeight;
+  final ValueChanged<double> onImeHeightMeasured;
   final ValueChanged<VirtualKeyboardTab> onSelectTab;
   final VoidCallback onClose;
   final ValueChanged<String> onTriggerKey;
@@ -16,6 +18,8 @@ class VirtualKeyboardOverlay extends StatefulWidget {
   const VirtualKeyboardOverlay({
     super.key,
     required this.activeTab,
+    required this.imeHeight,
+    required this.onImeHeightMeasured,
     required this.onSelectTab,
     required this.onClose,
     required this.onTriggerKey,
@@ -28,13 +32,19 @@ class VirtualKeyboardOverlay extends StatefulWidget {
 class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
   final PageController _pageCtrl = PageController();
   int _pageIndex = 0;
-  double _fixedBodyHeight = 336.0;
+  late double _fixedBodyHeight;
 
   bool _comboMode = false;
   bool _ctrl = false;
   bool _shift = false;
   bool _option = false;
   bool _cmd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fixedBodyHeight = widget.imeHeight;
+  }
 
   @override
   void dispose() {
@@ -85,14 +95,17 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final kbdInset = MediaQuery.of(context).viewInsets.bottom;
 
-    // Lock the computer keyboard body height to the device's real iOS keyboard height
-    // once observed so switching between "输入法" and "电脑键盘" keeps the header bar rock-steady.
-    if (kbdInset >= 220 && (kbdInset - _fixedBodyHeight).abs() > 2) {
-      _fixedBodyHeight = kbdInset;
+    // Continuously calibrate against the exact live iOS IME height whenever the IME is open,
+    // and persist it so the computer keyboard always matches the active mobile IME height 1:1.
+    if (widget.activeTab == VirtualKeyboardTab.ime && kbdInset >= 220) {
+      if ((kbdInset - _fixedBodyHeight).abs() >= 1.0) {
+        _fixedBodyHeight = kbdInset;
+        widget.onImeHeightMeasured(kbdInset);
+      }
     }
 
     if (widget.activeTab == VirtualKeyboardTab.ime) {
-      final anchorBottom = kbdInset >= 200 ? kbdInset : _fixedBodyHeight;
+      final anchorBottom = kbdInset >= 220 ? kbdInset : _fixedBodyHeight;
       return Positioned(
         left: 0,
         right: 0,

@@ -40,6 +40,7 @@ class CouchPadController extends ChangeNotifier {
   static const _kDeckPreset = 'cp_deck_preset_v1';
   static const _kDeckTab = 'cp_selected_tab_v1';
   static const _kSavedDevices = 'cp_saved_devices_v1';
+  static const _kImeHeight = 'cp_ime_height_v1';
 
   late final CouchPadClient _client;
 
@@ -58,6 +59,7 @@ class CouchPadController extends ChangeNotifier {
   int _lastConfigVersion = 0;
   double deckSplitRatio =
       0.54; // 0.30..0.72 draggable split between keyboard & trackpad
+  double measuredImeHeight = 346.0;
   CouchFinish finish = CouchFinish.spaceBlack;
   VoiceInputSource voiceSource = VoiceInputSource.macMic;
   VoiceTriggerMode voiceTriggerMode = VoiceTriggerMode.tapToggle;
@@ -268,6 +270,10 @@ class CouchPadController extends ChangeNotifier {
     deckSplitRatio = (prefs.getDouble(_kDeckSplitRatio) ?? 0.54).clamp(
       0.30,
       0.72,
+    );
+    measuredImeHeight = (prefs.getDouble(_kImeHeight) ?? 346.0).clamp(
+      240.0,
+      460.0,
     );
     final finishName = prefs.getString(_kFinish) ?? 'system';
     finish = switch (finishName) {
@@ -545,6 +551,14 @@ class CouchPadController extends ChangeNotifier {
       CouchColors.applyFinish(CouchFinish.system);
       notifyListeners();
     }
+  }
+
+  Future<void> updateMeasuredImeHeight(double height) async {
+    final clamped = height.clamp(240.0, 460.0);
+    if ((clamped - measuredImeHeight).abs() < 1.0) return;
+    measuredImeHeight = clamped;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_kImeHeight, clamped);
   }
 
   Future<void> setSelectedDeckTab(int index) async {

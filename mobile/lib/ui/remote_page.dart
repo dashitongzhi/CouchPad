@@ -497,6 +497,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         if (_keyboardOverlayOpen)
           VirtualKeyboardOverlay(
             activeTab: _keyboardTab,
+            imeHeight: widget.controller.measuredImeHeight,
+            onImeHeightMeasured: widget.controller.updateMeasuredImeHeight,
             onSelectTab: _selectVirtualKeyboardTab,
             onClose: _closeVirtualKeyboard,
             onTriggerKey: widget.controller.triggerAction,

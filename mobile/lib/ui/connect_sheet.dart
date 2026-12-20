@@ -341,29 +341,23 @@ class _ConnectSheetState extends State<ConnectSheet> {
             Row(
               children: [
                 _modeChip(ConnectionMode.auto, '自动'),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _modeChip(ConnectionMode.usbOnly, '仅 USB'),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _modeChip(ConnectionMode.lanOnly, '仅 LAN'),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                _modeChip(ConnectionMode.autoBle, '自动 + 蓝牙备用'),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 _modeChip(ConnectionMode.bleOnly, '仅蓝牙'),
               ],
             ),
             const SizedBox(height: 8),
             Text(
               switch (_mode) {
-                ConnectionMode.autoBle || ConnectionMode.bleOnly =>
-                  'Mac 菜单栏勾选「启用蓝牙备用 (BLE)」后可用；自动模式下仅在其他通道不可用时接管。',
-                ConnectionMode.auto =>
+                ConnectionMode.bleOnly =>
+                  '需在 Mac 控制中心开启「蓝牙备用通道 (BLE)」后使用。',
+                ConnectionMode.auto || ConnectionMode.autoBle =>
                   '优先 USB 有线，其次 AWDL 近场无线（类 AirDrop 免路由直连）与局域网。',
                 ConnectionMode.usbOnly => '使用数据线连接 Mac，首次插线请在 iPhone 上点击信任此电脑。',
-                ConnectionMode.lanOnly => '直连填写的 Mac 局域网 IP（支持普通 Wi-Fi 或 Tailscale）。',
+                ConnectionMode.lanOnly => '直连 Mac 局域网（支持普通 Wi-Fi 或 Tailscale）。',
               },
               style: TextStyle(color: CouchColors.textSecondary, fontSize: 12),
             ),
@@ -643,7 +637,8 @@ class _ConnectSheetState extends State<ConnectSheet> {
   }
 
   Widget _modeChip(ConnectionMode m, String text) {
-    final active = _mode == m;
+    final active =
+        _mode == m || (m == ConnectionMode.auto && _mode == ConnectionMode.autoBle);
     return Expanded(
       child: GestureDetector(
         onTap: () {

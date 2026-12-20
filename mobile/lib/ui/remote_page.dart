@@ -77,6 +77,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.16),
       builder: (_) => _QuickTextSheet(controller: widget.controller),
     );
   }
@@ -390,132 +391,186 @@ class _QuickTextSheet extends StatefulWidget {
 }
 
 class _QuickTextSheetState extends State<_QuickTextSheet> {
-  final TextEditingController _textCtrl = TextEditingController();
+  static const _sentinel = '\u200B';
+  late final TextEditingController _textCtrl;
+  final FocusNode _focusNode = FocusNode();
+  bool _internalUpdate = false;
+  String _lastSentPreview = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _textCtrl = TextEditingController(text: _sentinel);
+    _textCtrl.selection = const TextSelection.collapsed(offset: 1);
+    _textCtrl.addListener(_onTextChanged);
+  }
 
   @override
   void dispose() {
+    _textCtrl.removeListener(_onTextChanged);
     _textCtrl.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
-  void _submit({required bool withReturn}) {
-    final text = _textCtrl.text;
-    if (text.isEmpty && !withReturn) return;
-    HapticFeedback.lightImpact();
-    widget.controller.sendText(text, submitReturn: withReturn);
-    _textCtrl.clear();
-    Navigator.of(context).pop();
+  void _resetSentinel() {
+    _internalUpdate = true;
+    _textCtrl.value = const TextEditingValue(
+      text: _sentinel,
+      selection: TextSelection.collapsed(offset: 1),
+    );
+    _internalUpdate = false;
+  }
+
+  void _onTextChanged() {
+    if (_internalUpdate) return;
+    final val = _textCtrl.value;
+    // Wait until IME composing finishes (e.g. Chinese pinyin candidate selection)
+    if (val.composing.isValid && !val.composing.isCollapsed) {
+      return;
+    }
+
+    final raw = val.text;
+    if (raw.isEmpty) {
+      // Backspace deleted the sentinel -> forward live backspace to Mac
+      widget.controller.triggerAction('__key_backspace');
+      _resetSentinel();
+      return;
+    }
+
+    final clean = raw.replaceAll(_sentinel, '');
+    if (clean.isEmpty) return;
+
+    // Split newlines so Enter keys execute as real Return events on Mac
+    if (clean.contains('\n')) {
+      final parts = clean.split('\n');
+      for (int i = 0; i < parts.length; i++) {
+        if (parts[i].isNotEmpty) {
+          widget.controller.sendText(parts[i], submitReturn: false);
+        }
+        if (i < parts.length - 1) {
+          widget.controller.triggerAction('__key_return');
+        }
+      }
+    } else {
+      widget.controller.sendText(clean, submitReturn: false);
+    }
+
+    if (mounted) {
+      setState(() {
+        final next = '$_lastSentPreview$clean';
+        _lastSentPreview = next.length > 26
+            ? next.substring(next.length - 26)
+            : next;
+      });
+    }
+    _resetSentinel();
   }
 
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    return Container(
-      decoration: BoxDecoration(
-        color: CouchColors.bgPanel,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border(top: BorderSide(color: CouchColors.borderStrong)),
-      ),
-      padding: EdgeInsets.fromLTRB(18, 12, 18, 18 + bottomInset),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: CouchColors.borderStrong,
-                borderRadius: BorderRadius.circular(999),
-              ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: BoxDecoration(
+          color: CouchColors.bgPanel,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          border: Border(top: BorderSide(color: CouchColors.borderStrong)),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: Row(
+          children: [
+            Icon(
+              lc.LucideIcons.keyboard,
+              size: 15,
+              color: CouchColors.appleGreen,
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Icon(
-                lc.LucideIcons.keyboard,
-                size: 15,
-                color: CouchColors.textPrimary,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                '直接输入到 Mac 光标处',
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _textCtrl,
+                focusNode: _focusNode,
+                autofocus: true,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) {
+                  widget.controller.triggerAction('__key_return');
+                  _focusNode.requestFocus();
+                },
                 style: TextStyle(
                   color: CouchColors.textPrimary,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: _lastSentPreview.isEmpty
+                      ? '实时直输到 Mac 光标处（打字即上屏）'
+                      : '已输入：$_lastSentPreview',
+                  hintStyle: TextStyle(
+                    color: CouchColors.textMuted,
+                    fontSize: 12.5,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 6),
                 ),
               ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () async {
-                  HapticFeedback.selectionClick();
-                  await widget.controller.sendClipboardToMac();
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: CouchColors.toolbarChipBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: CouchColors.borderSubtle),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        lc.LucideIcons.clipboard,
-                        size: 12.5,
+            ),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: () async {
+                HapticFeedback.selectionClick();
+                await widget.controller.sendClipboardToMac();
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: CouchColors.toolbarChipBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: CouchColors.borderSubtle),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      lc.LucideIcons.clipboard,
+                      size: 12.5,
+                      color: CouchColors.appleBlue,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '粘贴',
+                      style: TextStyle(
                         color: CouchColors.appleBlue,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '粘贴剪贴板',
-                        style: TextStyle(
-                          color: CouchColors.appleBlue,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ShadInput(
-            controller: _textCtrl,
-            autofocus: true,
-            minLines: 1,
-            maxLines: 3,
-            placeholder: const Text('输入中英文、网址或代码片段…'),
-            onSubmitted: (_) => _submit(withReturn: true),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ShadButton.secondary(
-                  onPressed: () => _submit(withReturn: false),
-                  child: const Text('仅发送文字'),
+            ),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: CouchColors.toolbarChipBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: CouchColors.borderSubtle),
+                ),
+                child: Icon(
+                  lc.LucideIcons.x,
+                  size: 14,
+                  color: CouchColors.textSecondary,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ShadButton(
-                  onPressed: () => _submit(withReturn: true),
-                  child: const Text('发送并回车 ⏎'),
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -118,21 +118,53 @@ class BentoGridEngine {
       return next;
     }
 
-    // Smart swap if colliding with a single tile of identical size
-    if (blockers.length == 1) {
-      final other = blockers.first;
-      if (other.w == current.w && other.h == current.h) {
-        final otherIdx = tiles.indexWhere((t) => t.actionId == other.actionId);
-        final swappedOther = other.copyWith(x: current.x, y: current.y);
-        final next = List<DeckTile>.from(tiles);
-        next[idx] = moved;
-        next[otherIdx] = swappedOther;
-        // Double-check zero overlap
-        if (canPlace(next, swappedOther, ignoreId: swappedOther.actionId) &&
-            canPlace(next, moved, ignoreId: moved.actionId)) {
-          return next;
-        }
+    // Smart swap: relocate all colliding tiles (1-to-1 or 1-to-many, e.g. 2x1 <-> two 1x1)
+    // into the space vacated by moving `current` to `moved`.
+    final blockerIds = blockers.map((b) => b.actionId).toSet();
+    final placed = <DeckTile>[
+      for (final t in tiles)
+        if (t.actionId == actionId)
+          moved
+        else if (!blockerIds.contains(t.actionId))
+          t,
+    ];
+
+    // Sort blockers left-to-right, top-to-bottom so pairs keep natural visual order
+    final sortedBlockers = List<DeckTile>.from(blockers)
+      ..sort((a, b) => a.y != b.y ? a.y.compareTo(b.y) : a.x.compareTo(b.x));
+
+    final dx = current.x - moved.x;
+    final dy = current.y - moved.y;
+    bool allRelocated = true;
+
+    for (final b in sortedBlockers) {
+      // 1. Try mirrored offset into `current`'s original footprint first
+      final mirrored = b.copyWith(x: b.x + dx, y: b.y + dy);
+      if (canPlace(placed, mirrored)) {
+        placed.add(mirrored);
+        continue;
       }
+      // 2. Otherwise find the first free slot inside `current`'s vacated rectangle
+      DeckTile? fallback;
+      for (int y = current.y; y <= current.y + current.h - b.h; y++) {
+        for (int x = current.x; x <= current.x + current.w - b.w; x++) {
+          final cand = b.copyWith(x: x, y: y);
+          if (canPlace(placed, cand)) {
+            fallback = cand;
+            break;
+          }
+        }
+        if (fallback != null) break;
+      }
+      if (fallback == null) {
+        allRelocated = false;
+        break;
+      }
+      placed.add(fallback);
+    }
+
+    if (allRelocated) {
+      return placed;
     }
 
     return null;

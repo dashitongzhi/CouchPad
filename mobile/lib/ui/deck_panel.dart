@@ -269,8 +269,8 @@ class _DeckPanelState extends State<DeckPanel> {
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(
-                                            mapCouchIcon(cand.icon),
+                                          buildCouchIcon(
+                                            cand.icon,
                                             size: 14,
                                             color: isCurrent
                                                 ? CouchColors.appleBlue
@@ -1273,8 +1273,8 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  mapCouchIcon(widget.item.icon),
+                                buildCouchIcon(
+                                  widget.item.icon,
                                   size: (tight ? 16.0 : 20.5),
                                   color: _pressed
                                       ? CouchColors.appleBlue
@@ -1305,8 +1305,8 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                           : Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  mapCouchIcon(widget.item.icon),
+                                buildCouchIcon(
+                                  widget.item.icon,
                                   size: iconSize,
                                   color: _pressed
                                       ? CouchColors.appleBlue

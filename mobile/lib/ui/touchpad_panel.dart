@@ -298,11 +298,13 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       _initialPinchSpan = _currentTwoFingerSpan();
       _lastPinchStepSpan = _initialPinchSpan;
 
-      final chordDeltaMs =
-          DateTime.now().difference(_cycleStartTime).inMilliseconds;
+      final chordDeltaMs = DateTime.now()
+          .difference(_cycleStartTime)
+          .inMilliseconds;
       // Right-click requires simultaneous 2-finger landing (<120ms), reasonable finger spacing,
       // and not interrupting an active 1-finger cursor drag/move.
-      _twoTapEligible = !wasMovingOrDragging &&
+      _twoTapEligible =
+          !wasMovingOrDragging &&
           chordDeltaMs <= _twoTapChordWindowMs &&
           _initialPinchSpan <= _twoTapMaxSpan;
 
@@ -325,8 +327,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   void _onPointerMove(PointerMoveEvent e) {
     if (_ignoredPalmPointers.contains(e.pointer)) return;
     final prev = _pointers[e.pointer];
-    _pointers[e.pointer] = e.localPosition;
     if (prev == null) return;
+    _pointers[e.pointer] = e.localPosition;
 
     final delta = e.localPosition - prev;
     final start = _pointerStarts[e.pointer] ?? e.localPosition;
@@ -345,6 +347,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
             _setMode(_PadMode.oneMove);
             _pendingMoveX += delta.dx;
             _pendingMoveY += delta.dy;
+            _onTick();
           }
           break;
         case _PadMode.oneMove:
@@ -358,6 +361,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
             _setMode(_PadMode.dragging);
             _pendingMoveX += delta.dx;
             _pendingMoveY += delta.dy;
+            _onTick();
           }
           break;
         case _PadMode.dragging:
@@ -367,7 +371,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
         default:
           break;
       }
-    } else if (_mode == _PadMode.threeFinger || _mode == _PadMode.threeTriggered) {
+    } else if (_mode == _PadMode.threeFinger ||
+        _mode == _PadMode.threeTriggered) {
       // Once in 3-finger mode, keep tracking even if 1 finger lifts slightly early mid-swipe
       if (_mode == _PadMode.threeFinger && count >= 2) {
         _threeAccumX += delta.dx / count;
@@ -399,8 +404,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
     } else if (count == 2) {
       final span = _currentTwoFingerSpan();
       final spanDelta = span - _initialPinchSpan;
-      final elapsedTwo =
-          DateTime.now().difference(_cycleStartTime).inMilliseconds;
+      final elapsedTwo = DateTime.now()
+          .difference(_cycleStartTime)
+          .inMilliseconds;
 
       if (_mode == _PadMode.twoFinger) {
         if (spanDelta.abs() >= _pinchThreshold) {
@@ -410,7 +416,6 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                 _maxDistInCycle >= _twoScrollStartDist) ||
             _maxDistInCycle >= 14.0) {
           // 55ms grace period prevents accidental scroll before the 3rd finger lands
-          HapticFeedback.selectionClick();
           _setMode(_PadMode.twoScroll);
         }
       }
@@ -450,6 +455,21 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
 
   void _onPointerUpOrCancel(PointerEvent e) {
     if (_ignoredPalmPointers.remove(e.pointer)) return;
+    if (!_pointers.containsKey(e.pointer)) return;
+    if (e is PointerCancelEvent) {
+      _cancelLongPressDrag();
+      if (_mode == _PadMode.dragging) {
+        widget.onButton(MouseButtonKind.left, MouseButtonAction.up);
+      }
+      _lastSingleTapUpTime = null;
+      _pointerStarts.clear();
+      _pointers.clear();
+      _maxFingersInCycle = 0;
+      _pendingMoveX = _pendingMoveY = _pendingScrollX = _pendingScrollY = 0;
+      _inertiaVx = _inertiaVy = 0;
+      _setMode(_PadMode.idle);
+      return;
+    }
     _pointerStarts.remove(e.pointer);
     _pointers.remove(e.pointer);
 
@@ -457,6 +477,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       return;
     }
 
+    // Deliver the final delta before a drag release, even between ticks.
+    _onTick();
     final elapsed = DateTime.now().difference(_cycleStartTime).inMilliseconds;
 
     switch (_mode) {
@@ -582,12 +604,15 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               stops: const [0.0, 0.38, 0.72, 1.0],
                               colors: [
                                 Colors.white.withValues(
-                                    alpha: CouchColors.glassSheenOpacity),
+                                  alpha: CouchColors.glassSheenOpacity,
+                                ),
                                 Colors.white.withValues(
-                                    alpha: CouchColors.current.brightness ==
-                                            Brightness.light
-                                        ? 0.08
-                                        : 0.018),
+                                  alpha:
+                                      CouchColors.current.brightness ==
+                                          Brightness.light
+                                      ? 0.08
+                                      : 0.018,
+                                ),
                                 Colors.transparent,
                                 Colors.transparent,
                               ],
@@ -604,10 +629,12 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               radius: 1.1,
                               colors: [
                                 Colors.white.withValues(
-                                    alpha: CouchColors.current.brightness ==
-                                            Brightness.light
-                                        ? 0.10
-                                        : 0.03),
+                                  alpha:
+                                      CouchColors.current.brightness ==
+                                          Brightness.light
+                                      ? 0.10
+                                      : 0.03,
+                                ),
                                 Colors.transparent,
                               ],
                             ),
@@ -627,7 +654,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.black.withValues(
-                                    alpha: CouchColors.glassRecessOpacity),
+                                  alpha: CouchColors.glassRecessOpacity,
+                                ),
                                 Colors.transparent,
                               ],
                             ),
@@ -658,12 +686,15 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                                 ? const SizedBox.shrink()
                                 : Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 4),
+                                      horizontal: 12,
+                                      vertical: 4,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: CouchColors.hudPillBg,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                          color: CouchColors.borderStrong),
+                                        color: CouchColors.borderStrong,
+                                      ),
                                     ),
                                     child: Text(
                                       _hudLabel!,

@@ -1,4 +1,6 @@
+#[cfg(target_os = "macos")]
 use std::path::PathBuf;
+#[cfg(target_os = "macos")]
 use tracing::{info, warn};
 
 /// On macOS, spawns the companion `couchpad-awdl-bridge` Swift helper that advertises

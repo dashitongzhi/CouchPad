@@ -32,12 +32,22 @@ class DeckPanel extends StatefulWidget {
 }
 
 class _DeckPanelState extends State<DeckPanel> {
-  final PageController _pageController = PageController();
+  PageController? _pageController;
   int _selectedTab = 0;
+  bool _restoredInitialTab = false;
 
-  // Live drag / resize preview state in 4x3 Bento edit mode
+  PageController _ensureController() {
+    if (!_restoredInitialTab && _tabCount > 0) {
+      _restoredInitialTab = true;
+      _selectedTab = widget.controller.selectedDeckTab.clamp(0, _tabCount - 1);
+      _pageController?.dispose();
+      _pageController = PageController(initialPage: _selectedTab);
+    }
+    return _pageController ??= PageController(initialPage: _selectedTab);
+  }
+
+  // Live drag-to-swap preview state in standard template edit mode
   String? _activeTileId;
-  bool _isResizing = false;
   DeckTile? _previewTile;
   bool _previewValid = true;
   Offset _dragAccum = Offset.zero;
@@ -52,23 +62,24 @@ class _DeckPanelState extends State<DeckPanel> {
   @override
   void didUpdateWidget(covariant DeckPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final pc = _pageController;
     if (widget.editMode && _selectedTab != 0) {
       _selectedTab = 0;
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
+      if (pc != null && pc.hasClients) {
+        pc.jumpToPage(0);
       }
     }
     if (_selectedTab >= _tabCount && _tabCount > 0) {
       _selectedTab = 0;
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
+      if (pc != null && pc.hasClients) {
+        pc.jumpToPage(0);
       }
     }
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _pageController?.dispose();
     super.dispose();
   }
 
@@ -76,14 +87,18 @@ class _DeckPanelState extends State<DeckPanel> {
     if (idx == _selectedTab || widget.editMode) return;
     HapticFeedback.selectionClick();
     setState(() => _selectedTab = idx);
-    _pageController.animateToPage(
+    widget.controller.setSelectedDeckTab(idx);
+    _ensureController().animateToPage(
       idx,
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOutCubic,
     );
   }
 
-  Future<void> _openAddActionSheet() async {
+  Future<void> _openReplaceSlotSheet(
+    DeckTile slotTile,
+    ActionItemModel currentItem,
+  ) async {
     HapticFeedback.selectionClick();
     await showModalBottomSheet<void>(
       context: context,
@@ -93,19 +108,20 @@ class _DeckPanelState extends State<DeckPanel> {
         return ListenableBuilder(
           listenable: widget.controller,
           builder: (ctx, _) {
-            final placed =
-                widget.controller.deckTiles.map((t) => t.actionId).toSet();
-            final available = widget.controller.allActions
-                .where((a) => !placed.contains(a.id))
-                .toList(growable: false);
+            final groups = widget.controller.groups;
+            final placedIds = widget.controller.deckTiles
+                .map((t) => t.actionId)
+                .toSet();
 
             return Container(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.65,
+                maxHeight: MediaQuery.of(ctx).size.height * 0.72,
               ),
               decoration: BoxDecoration(
                 color: CouchColors.bgPanel,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(22),
+                ),
                 border: Border(top: BorderSide(color: CouchColors.borderStrong)),
               ),
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
@@ -125,7 +141,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    '添加电脑端快捷键到 4×3 主控台',
+                    '替换「${currentItem.label}」键位',
                     style: TextStyle(
                       color: CouchColors.textPrimary,
                       fontSize: 15,
@@ -134,78 +150,119 @@ class _DeckPanelState extends State<DeckPanel> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '所有动作均由 Mac config.yaml 实时同步，支持 Agent 自定义新增',
+                    '点选下方任意动作即可换上（若已在主控台则自动互换位置）',
                     style: TextStyle(
-                        color: CouchColors.textSecondary, fontSize: 11.5),
+                      color: CouchColors.textSecondary,
+                      fontSize: 11.5,
+                    ),
                   ),
                   const SizedBox(height: 14),
-                  if (available.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Center(
-                        child: Text(
-                          '当前配置中的动作均已在主控台\n编辑电脑端 desktop/config.yaml（或让你的 Agent 添加）即可实时同步',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: CouchColors.textMuted,
-                            fontSize: 12,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: available.map((item) {
-                            return GestureDetector(
-                              onTap: () async {
-                                HapticFeedback.lightImpact();
-                                final ok = await widget.controller
-                                    .addTileToDeck(item.id);
-                                if (ok && ctx.mounted) {
-                                  Navigator.of(ctx).pop();
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 9),
-                                decoration: BoxDecoration(
-                                  color: CouchColors.keycapBottom,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                      color: CouchColors.borderOnKeycap),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final g in groups)
+                            if (g.items.isNotEmpty) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 6,
+                                  bottom: 8,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(mapCouchIcon(item.icon),
-                                        size: 14,
-                                        color: CouchColors.onKeycap),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      item.label,
-                                      style: TextStyle(
-                                        color: CouchColors.onKeycap,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Icon(lc.LucideIcons.plus,
-                                        size: 13,
-                                        color: CouchColors.appleBlue),
-                                  ],
+                                child: Text(
+                                  g.id == 'builtins' ? '躺椅常用与效率' : g.name,
+                                  style: TextStyle(
+                                    color: CouchColors.textMuted,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            );
-                          }).toList(growable: false),
-                        ),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: g.items.map((cand) {
+                                  final isCurrent = cand.id == currentItem.id;
+                                  final inUse =
+                                      !isCurrent && placedIds.contains(cand.id);
+                                  return GestureDetector(
+                                    onTap: () async {
+                                      HapticFeedback.lightImpact();
+                                      await widget.controller
+                                          .replaceDeckTileAction(
+                                            slotTile.actionId,
+                                            cand.id,
+                                          );
+                                      if (ctx.mounted) {
+                                        Navigator.of(ctx).pop();
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 8.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isCurrent
+                                            ? CouchColors.appleBlue.withValues(
+                                                alpha: 0.20,
+                                              )
+                                            : CouchColors.keycapBottom,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isCurrent
+                                              ? CouchColors.appleBlue
+                                              : CouchColors.borderOnKeycap,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            mapCouchIcon(cand.icon),
+                                            size: 14,
+                                            color: isCurrent
+                                                ? CouchColors.appleBlue
+                                                : CouchColors.onKeycap,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            cand.label,
+                                            style: TextStyle(
+                                              color: CouchColors.onKeycap,
+                                              fontSize: 12.5,
+                                              fontWeight: isCurrent
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                            ),
+                                          ),
+                                          if (isCurrent) ...[
+                                            const SizedBox(width: 5),
+                                            Icon(
+                                              lc.LucideIcons.check,
+                                              size: 12.5,
+                                              color: CouchColors.appleBlue,
+                                            ),
+                                          ] else if (inUse) ...[
+                                            const SizedBox(width: 5),
+                                            Icon(
+                                              lc.LucideIcons.arrowLeftRight,
+                                              size: 11.5,
+                                              color: CouchColors.textMuted,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }).toList(growable: false),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                        ],
                       ),
                     ),
+                  ),
                 ],
               ),
             );
@@ -221,6 +278,7 @@ class _DeckPanelState extends State<DeckPanel> {
     if (c.groups.isEmpty) {
       return _buildEmptyState();
     }
+    _ensureController();
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -256,7 +314,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   Expanded(
                     child: ClipRect(
                       child: PageView.builder(
-                        controller: _pageController,
+                        controller: _ensureController(),
                         physics: widget.editMode
                             ? const NeverScrollableScrollPhysics()
                             : const PageScrollPhysics(),
@@ -264,6 +322,7 @@ class _DeckPanelState extends State<DeckPanel> {
                           if (idx != _selectedTab) {
                             HapticFeedback.selectionClick();
                             setState(() => _selectedTab = idx);
+                            widget.controller.setSelectedDeckTab(idx);
                           }
                         },
                         itemCount: _tabCount,
@@ -279,7 +338,7 @@ class _DeckPanelState extends State<DeckPanel> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // Authentic 46pt MacBook bottom function row: tab / delete / return / caps + inverted-T arrows
+                  // Auxiliary row for remote operation: esc / tab / space / delete / return + inverted-T arrows
                   Opacity(
                     opacity: c.isConnected ? 1.0 : 0.42,
                     child: SizedBox(
@@ -287,52 +346,61 @@ class _DeckPanelState extends State<DeckPanel> {
                       child: Row(
                         children: [
                           Expanded(
-                            flex: 12,
+                            flex: 9,
+                            child: _MacFunctionKey(
+                              label: 'esc',
+                              fontSize: 10,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_esc'),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            flex: 10,
                             child: _MacFunctionKey(
                               label: 'tab',
-                              fontSize: 10.5,
+                              fontSize: 10,
                               cornerGlyph: _MacCornerGlyph.tab,
                               enabled: c.isConnected,
                               onTap: () => c.triggerAction('__key_tab'),
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Expanded(
-                            flex: 15,
+                            flex: 14,
+                            child: _MacFunctionKey(
+                              label: 'space',
+                              fontSize: 10,
+                              enabled: c.isConnected,
+                              onTap: () => c.triggerAction('__key_space'),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            flex: 12,
                             child: _MacFunctionKey(
                               label: 'delete',
-                              fontSize: 10.5,
+                              fontSize: 10,
                               cornerGlyph: _MacCornerGlyph.delete,
                               enabled: c.isConnected,
                               onTap: () => c.triggerAction('__key_backspace'),
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Expanded(
-                            flex: 17,
+                            flex: 13,
                             child: _MacFunctionKey(
                               label: 'return',
-                              fontSize: 10.5,
+                              fontSize: 10,
                               cornerGlyph: _MacCornerGlyph.ret,
                               enabled: c.isConnected,
                               onTap: () => c.triggerAction('__key_return'),
                             ),
                           ),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            flex: 13,
-                            child: _MacFunctionKey(
-                              label: 'caps',
-                              fontSize: 10.5,
-                              cornerGlyph: _MacCornerGlyph.caps,
-                              enabled: c.isConnected,
-                              onTap: () => c.triggerAction('__key_capslock'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           // Inverted-T Arrow Cluster (21.5pt half-height caps, 3pt gaps)
                           Expanded(
-                            flex: 10,
+                            flex: 9,
                             child: _MacArrowKey(
                               direction: _ArrowDir.left,
                               bottomAlignedWithFullHitArea: true,
@@ -342,7 +410,7 @@ class _DeckPanelState extends State<DeckPanel> {
                           ),
                           const SizedBox(width: 3),
                           Expanded(
-                            flex: 10,
+                            flex: 9,
                             child: Column(
                               children: [
                                 Expanded(
@@ -365,7 +433,7 @@ class _DeckPanelState extends State<DeckPanel> {
                           ),
                           const SizedBox(width: 3),
                           Expanded(
-                            flex: 10,
+                            flex: 9,
                             child: _MacArrowKey(
                               direction: _ArrowDir.right,
                               bottomAlignedWithFullHitArea: true,
@@ -394,7 +462,7 @@ class _DeckPanelState extends State<DeckPanel> {
       separatorBuilder: (_, _) => const SizedBox(width: 6),
       itemBuilder: (context, idx) {
         final active = idx == _selectedTab;
-        final label = idx == 0 ? '主控台' : visible[idx - 1].name;
+        final label = idx == 0 ? '躺椅主控' : visible[idx - 1].name;
         return GestureDetector(
           onTap: () => _selectTab(idx),
           child: AnimatedContainer(
@@ -420,30 +488,28 @@ class _DeckPanelState extends State<DeckPanel> {
   }
 
   Widget _buildEditToolbar() {
+    final activePreset = widget.controller.activePreset;
     return Row(
       children: [
-        Text(
-          '4×3 自由编排 · 拖动移位 / 拖右下角缩放',
-          style: TextStyle(
-            color: CouchColors.appleBlue,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final preset in DeckPreset.values) ...[
+                  _PresetChip(
+                    label: preset.label,
+                    selected: activePreset == preset,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      widget.controller.applyPreset(preset);
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
           ),
-        ),
-        const Spacer(),
-        _ToolbarChip(
-          icon: lc.LucideIcons.plus,
-          label: '添加',
-          onTap: _openAddActionSheet,
-        ),
-        const SizedBox(width: 6),
-        _ToolbarChip(
-          icon: lc.LucideIcons.rotateCcw,
-          label: '重置',
-          onTap: () {
-            HapticFeedback.selectionClick();
-            widget.controller.resetDeckToDefault();
-          },
         ),
         const SizedBox(width: 6),
         _ToolbarChip(
@@ -594,6 +660,9 @@ class _DeckPanelState extends State<DeckPanel> {
               w: tile.w,
               h: tile.h,
               enabled: widget.controller.isConnected,
+              recordingActive:
+                  widget.controller.isPhoneVoiceRecording &&
+                  item.id == 'voice_input',
               onTap: () {
                 HapticFeedback.lightImpact();
                 widget.controller.triggerAction(item.id);
@@ -613,22 +682,21 @@ class _DeckPanelState extends State<DeckPanel> {
     double stepY,
   ) {
     final isActive = _activeTileId == tile.actionId;
-    final sizeLabel = '${tile.w}×${tile.h}';
 
     return GestureDetector(
-      // Drag tile body to move or swap (strictly non-overlapping)
+      onTap: () => _openReplaceSlotSheet(tile, item),
+      // Drag tile onto another same-size slot to swap positions cleanly
       onPanStart: (_) {
         HapticFeedback.selectionClick();
         setState(() {
           _activeTileId = tile.actionId;
-          _isResizing = false;
           _dragAccum = Offset.zero;
           _previewTile = tile;
           _previewValid = true;
         });
       },
       onPanUpdate: (d) {
-        if (_isResizing || _activeTileId != tile.actionId) return;
+        if (_activeTileId != tile.actionId) return;
         _dragAccum += d.delta;
         final dxCells = (_dragAccum.dx / stepX).round();
         final dyCells = (_dragAccum.dy / stepY).round();
@@ -636,7 +704,11 @@ class _DeckPanelState extends State<DeckPanel> {
         final candY = (tile.y + dyCells).clamp(0, BentoGridEngine.rows - tile.h);
         final cand = tile.copyWith(x: candX, y: candY);
         final res = BentoGridEngine.tryMove(
-            widget.controller.deckTiles, tile.actionId, candX, candY);
+          widget.controller.deckTiles,
+          tile.actionId,
+          candX,
+          candY,
+        );
         if (_previewTile?.x != cand.x || _previewTile?.y != cand.y) {
           HapticFeedback.selectionClick();
         }
@@ -646,7 +718,7 @@ class _DeckPanelState extends State<DeckPanel> {
         });
       },
       onPanEnd: (_) {
-        if (!_isResizing && _previewTile != null) {
+        if (_previewTile != null) {
           final res = BentoGridEngine.tryMove(
             widget.controller.deckTiles,
             tile.actionId,
@@ -664,7 +736,6 @@ class _DeckPanelState extends State<DeckPanel> {
         });
       },
       child: Stack(
-        clipBehavior: Clip.none,
         children: [
           Opacity(
             opacity: isActive ? 0.55 : 1.0,
@@ -673,116 +744,38 @@ class _DeckPanelState extends State<DeckPanel> {
               w: tile.w,
               h: tile.h,
               enabled: true,
-              editBadge: sizeLabel,
-              onTap: () {},
+              editModeOutline: true,
+              onTap: () => _openReplaceSlotSheet(tile, item),
             ),
           ),
-          // Top-left remove button
           Positioned(
-            top: 3,
-            left: 3,
-            child: GestureDetector(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                widget.controller.removeTileFromDeck(tile.actionId);
-              },
+            top: 5,
+            right: 6,
+            child: IgnorePointer(
               child: Container(
-                width: 20,
-                height: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                 decoration: BoxDecoration(
-                  color: CouchColors.removeBadgeBg,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: CouchColors.borderOnKeycap),
+                  color: CouchColors.appleBlue.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(5),
                 ),
-                child: Icon(lc.LucideIcons.minus,
-                    size: 11, color: CouchColors.appleRed),
-              ),
-            ),
-          ),
-          // Bottom-right tactile resize handle (1x1 up to 4x3, zero overlap)
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanStart: (_) {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _activeTileId = tile.actionId;
-                  _isResizing = true;
-                  _dragAccum = Offset.zero;
-                  _previewTile = tile;
-                  _previewValid = true;
-                });
-              },
-              onPanUpdate: (d) {
-                if (!_isResizing || _activeTileId != tile.actionId) return;
-                _dragAccum += d.delta;
-                final dw = (_dragAccum.dx / stepX).round();
-                final dh = (_dragAccum.dy / stepY).round();
-                final cand =
-                    BentoGridEngine.computeFourWayResizeCandidate(tile, dw, dh);
-                final res = BentoGridEngine.tryResizeRect(
-                  widget.controller.deckTiles,
-                  tile.actionId,
-                  cand.x,
-                  cand.y,
-                  cand.w,
-                  cand.h,
-                );
-                if (_previewTile?.x != cand.x ||
-                    _previewTile?.y != cand.y ||
-                    _previewTile?.w != cand.w ||
-                    _previewTile?.h != cand.h) {
-                  HapticFeedback.selectionClick();
-                }
-                setState(() {
-                  _previewTile = cand;
-                  _previewValid = res != null;
-                });
-              },
-              onPanEnd: (_) {
-                if (_isResizing && _previewTile != null) {
-                  final res = BentoGridEngine.tryResizeRect(
-                    widget.controller.deckTiles,
-                    tile.actionId,
-                    _previewTile!.x,
-                    _previewTile!.y,
-                    _previewTile!.w,
-                    _previewTile!.h,
-                  );
-                  if (res != null) {
-                    widget.controller.updateDeckTiles(res);
-                  }
-                }
-                setState(() {
-                  _activeTileId = null;
-                  _isResizing = false;
-                  _previewTile = null;
-                  _dragAccum = Offset.zero;
-                });
-              },
-              child: Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.bottomRight,
-                padding: const EdgeInsets.only(right: 4, bottom: 4),
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: CouchColors.appleBlue.withValues(alpha: 0.25),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(4),
-                      bottomRight: Radius.circular(6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      lc.LucideIcons.arrowLeftRight,
+                      size: 9.5,
+                      color: CouchColors.appleBlue,
                     ),
-                    border: Border.all(
-                      color: CouchColors.appleBlue.withValues(alpha: 0.8),
-                      width: 1,
+                    const SizedBox(width: 2.5),
+                    Text(
+                      '换键',
+                      style: TextStyle(
+                        color: CouchColors.appleBlue,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  child: Icon(lc.LucideIcons.moveDiagonal2,
-                      size: 9, color: CouchColors.appleBlue),
+                  ],
                 ),
               ),
             ),
@@ -792,18 +785,98 @@ class _DeckPanelState extends State<DeckPanel> {
     );
   }
 
+  /// Render secondary tabs on the exact same 4x3 recessed socket chassis as Tab 0:
+  /// - 10 items -> signature hardware layout (2 wide 2x1 hero keys on Row 0 + 8 standard 1x1 keys on Rows 1..2)
+  /// - <= 12 items -> clean 4x3 standard keycaps
   Widget _buildGroupGrid(List<ActionItemModel> items) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const cols = 3;
+        const cols = BentoGridEngine.cols; // 4
+        const rows = BentoGridEngine.rows; // 3
         const gap = 7.0;
-        final visibleRows = (items.length / cols).ceil().clamp(1, 3);
         final cellW = (constraints.maxWidth - gap * (cols - 1)) / cols;
-        final cellH =
-            ((constraints.maxHeight - gap * (visibleRows - 1)) / visibleRows)
-                .clamp(48.0, 120.0);
-        final ratio = (cellW / cellH).clamp(0.85, 2.4);
+        final cellH = (constraints.maxHeight - gap * (rows - 1)) / rows;
 
+        Rect rectAt(int x, int y, int w, int h) => Rect.fromLTWH(
+          x * (cellW + gap),
+          y * (cellH + gap),
+          w * cellW + (w - 1) * gap,
+          h * cellH + (h - 1) * gap,
+        );
+
+        final socketBgColors = CouchColors.current.brightness == Brightness.light
+            ? const [Color(0xFF0E0F11), Color(0xFF121315)]
+            : const [Color(0xFF08080A), Color(0xFF0C0C0E)];
+        final socketBorderColor = Colors.white.withValues(
+          alpha: CouchColors.current.brightness == Brightness.light
+              ? 0.05
+              : 0.035,
+        );
+
+        // Build identical 2x1+2x1 + 4 + 4 geometry when group has 9..10 items, or uniform 4x3 up to 12
+        final placements = <(ActionItemModel, int, int, int, int)>[];
+        if (items.length == 10) {
+          placements.add((items[0], 0, 0, 2, 1));
+          placements.add((items[1], 2, 0, 2, 1));
+          for (int i = 0; i < 4; i++) {
+            placements.add((items[2 + i], i, 1, 1, 1));
+          }
+          for (int i = 0; i < 4; i++) {
+            placements.add((items[6 + i], i, 2, 1, 1));
+          }
+        } else if (items.length <= 12) {
+          for (int i = 0; i < items.length; i++) {
+            placements.add((items[i], i % cols, i ~/ cols, 1, 1));
+          }
+        }
+
+        if (placements.isNotEmpty) {
+          return Stack(
+            children: [
+              for (int r = 0; r < rows; r++)
+                for (int col = 0; col < cols; col++)
+                  Positioned(
+                    left: col * (cellW + gap),
+                    top: r * (cellH + gap),
+                    width: cellW,
+                    height: cellH,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: socketBgColors,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: socketBorderColor,
+                          width: 0.65,
+                        ),
+                      ),
+                    ),
+                  ),
+              for (final (item, x, y, w, h) in placements)
+                Positioned.fromRect(
+                  rect: rectAt(x, y, w, h),
+                  child: _MagicKeycap(
+                    item: item,
+                    w: w,
+                    h: h,
+                    enabled: widget.controller.isConnected,
+                    recordingActive:
+                        widget.controller.isPhoneVoiceRecording &&
+                        item.id == 'voice_input',
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      widget.controller.triggerAction(item.id);
+                    },
+                  ),
+                ),
+            ],
+          );
+        }
+
+        final ratio = (cellW / cellH.clamp(44.0, 140.0)).clamp(0.75, 2.4);
         return GridView.builder(
           padding: EdgeInsets.zero,
           physics: const ClampingScrollPhysics(),
@@ -821,6 +894,9 @@ class _DeckPanelState extends State<DeckPanel> {
               w: 1,
               h: 1,
               enabled: widget.controller.isConnected,
+              recordingActive:
+                  widget.controller.isPhoneVoiceRecording &&
+                  item.id == 'voice_input',
               onTap: () {
                 HapticFeedback.lightImpact();
                 widget.controller.triggerAction(item.id);
@@ -884,14 +960,56 @@ class _DeckPanelState extends State<DeckPanel> {
   }
 }
 
+class _PresetChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PresetChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 130),
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? CouchColors.appleBlue.withValues(alpha: 0.18)
+              : CouchColors.toolbarChipBg,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(
+            color: selected
+                ? CouchColors.appleBlue.withValues(alpha: 0.8)
+                : CouchColors.borderSubtle,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? CouchColors.appleBlue : CouchColors.textSecondary,
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ToolbarChip extends StatelessWidget {
-  final IconData? icon;
   final String label;
   final bool primary;
   final VoidCallback onTap;
 
   const _ToolbarChip({
-    this.icon,
     required this.label,
     this.primary = false,
     required this.onTap,
@@ -903,7 +1021,8 @@ class _ToolbarChip extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: primary ? CouchColors.appleBlue : CouchColors.toolbarChipBg,
           borderRadius: BorderRadius.circular(7),
@@ -911,24 +1030,13 @@ class _ToolbarChip extends StatelessWidget {
               ? null
               : Border.all(color: CouchColors.borderSubtle),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon,
-                  size: 12,
-                  color: primary ? Colors.white : CouchColors.textPrimary),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: primary ? Colors.white : CouchColors.textPrimary,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+        child: Text(
+          label,
+          style: TextStyle(
+            color: primary ? Colors.white : CouchColors.textPrimary,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
@@ -941,7 +1049,8 @@ class _MagicKeycap extends StatefulWidget {
   final int w;
   final int h;
   final bool enabled;
-  final String? editBadge;
+  final bool recordingActive;
+  final bool editModeOutline;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -950,7 +1059,8 @@ class _MagicKeycap extends StatefulWidget {
     required this.w,
     required this.h,
     required this.enabled,
-    this.editBadge,
+    this.recordingActive = false,
+    this.editModeOutline = false,
     required this.onTap,
     this.onLongPress,
   });
@@ -964,8 +1074,8 @@ class _MagicKeycapState extends State<_MagicKeycap> {
 
   @override
   Widget build(BuildContext context) {
-    final isVoice =
-        widget.item.id == 'voice_input' || widget.item.id == 'kettu_voice';
+    final isPrimaryVoice = widget.item.id == 'voice_input';
+    final isHero = widget.w >= 2;
     final isWide = widget.w >= 2 && widget.h == 1;
     final isLarge = widget.w >= 2 && widget.h >= 2;
     final opacity = widget.enabled ? 1.0 : 0.42;
@@ -993,7 +1103,7 @@ class _MagicKeycapState extends State<_MagicKeycap> {
             end: Alignment.bottomCenter,
             colors: _pressed
                 ? [CouchColors.keycapPressed, CouchColors.keycapPressed]
-                : (isVoice
+                : (isHero
                     ? [CouchColors.keycapHeroTop, CouchColors.keycapHeroBottom]
                     : [CouchColors.keycapTop, CouchColors.keycapBottom]),
           ),
@@ -1013,9 +1123,14 @@ class _MagicKeycapState extends State<_MagicKeycap> {
           child: CustomPaint(
             foregroundPainter: _KeycapRimPainter(
               radius: 8,
-              pressed: _pressed,
+              pressed:
+                  _pressed || widget.recordingActive || widget.editModeOutline,
               isSilver: CouchColors.current.brightness == Brightness.light,
-              pressedColor: CouchColors.appleBlue,
+              pressedColor: widget.recordingActive
+                  ? CouchColors.orange
+                  : (widget.editModeOutline
+                        ? CouchColors.appleBlue.withValues(alpha: 0.55)
+                        : CouchColors.appleBlue),
             ),
             child: Opacity(
               opacity: opacity,
@@ -1047,33 +1162,19 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                         ),
                       ),
                     ),
-              if (widget.editBadge != null)
-                Positioned(
-                  top: 4,
-                  right: 6,
-                  child: Text(
-                    widget.editBadge!,
-                    style: TextStyle(
-                      color: CouchColors.onKeycap.withValues(alpha: 0.55),
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                )
-              else if (isVoice)
+              if (widget.recordingActive)
                 Positioned(
                   top: 7,
                   right: 7,
                   child: Container(
-                    width: 6,
-                    height: 6,
+                    width: 6.5,
+                    height: 6.5,
                     decoration: BoxDecoration(
                       color: CouchColors.orange,
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: CouchColors.orange.withValues(alpha: 0.45),
+                          color: CouchColors.orange.withValues(alpha: 0.6),
                           blurRadius: 8,
                           spreadRadius: 2,
                         ),
@@ -1085,37 +1186,37 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final tight = box.maxHeight < 48;
-                    final scale = tight ? 0.76 : 1.0;
+                    final scale = tight ? 0.78 : 1.0;
                     final isTall = widget.w == 1 && widget.h >= 2;
                     final isMega = widget.w >= 3 && widget.h >= 3;
                     final iconSize = (isMega
-                            ? 44.0
+                            ? 40.0
                             : isLarge
-                                ? 36.0
+                                ? 32.0
                                 : isTall
-                                    ? 28.0
-                                    : 25.0) *
+                                    ? 25.0
+                                    : 21.0) *
                         scale;
                     final fontSize = (isMega
-                            ? 16.0
+                            ? 15.5
                             : isLarge
-                                ? 14.5
-                                : 12.5) *
+                                ? 14.0
+                                : 12.0) *
                         scale;
-                    final gap = (isLarge ? 9.0 : 6.0) * scale;
+                    final gap = (isLarge ? 8.5 : 6.5) * scale;
 
                     return Padding(
-                      padding: const EdgeInsets.fromLTRB(5, 0, 5, 1),
+                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 1),
                       child: isWide
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   mapCouchIcon(widget.item.icon),
-                                  size: (tight ? 16.0 : 22.0),
+                                  size: (tight ? 16.0 : 20.5),
                                   color: _pressed
                                       ? CouchColors.appleBlue
-                                      : (isVoice
+                                      : (isPrimaryVoice
                                           ? CouchColors.orange
                                           : CouchColors.onKeycap),
                                 ),
@@ -1129,8 +1230,8 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                       color: _pressed
                                           ? Colors.white
                                           : CouchColors.onKeycap
-                                              .withValues(alpha: 0.94),
-                                      fontSize: tight ? 11.5 : 14.5,
+                                              .withValues(alpha: 0.95),
+                                      fontSize: tight ? 11.5 : 13.5,
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 0.2,
                                       height: 1.15,
@@ -1147,9 +1248,10 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                   size: iconSize,
                                   color: _pressed
                                       ? CouchColors.appleBlue
-                                      : (isVoice
+                                      : (isPrimaryVoice
                                           ? CouchColors.orange
-                                          : CouchColors.onKeycap),
+                                          : CouchColors.onKeycap
+                                              .withValues(alpha: 0.92)),
                                 ),
                                 SizedBox(height: gap),
                                 Text(
@@ -1163,7 +1265,7 @@ class _MagicKeycapState extends State<_MagicKeycap> {
                                             .withValues(alpha: 0.94),
                                     fontSize: fontSize,
                                     fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.2,
+                                    letterSpacing: 0.15,
                                     height: 1.15,
                                   ),
                                 ),
@@ -1300,16 +1402,9 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
                 ),
               ),
             Align(
-              alignment: widget.cornerGlyph != null
-                  ? Alignment.bottomCenter
-                  : Alignment.center,
+              alignment: Alignment.bottomCenter,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  5,
-                  0,
-                  5,
-                  widget.cornerGlyph != null ? 7 : 0,
-                ),
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 6.5),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
@@ -1317,7 +1412,7 @@ class _MacFunctionKeyState extends State<_MacFunctionKey> {
                     style: TextStyle(
                       color: _down
                           ? Colors.white
-                          : CouchColors.onKeycap.withValues(alpha: 0.92),
+                          : CouchColors.onKeycap.withValues(alpha: 0.90),
                       fontSize: widget.fontSize,
                       fontWeight: FontWeight.w500,
                       letterSpacing: 0.1,

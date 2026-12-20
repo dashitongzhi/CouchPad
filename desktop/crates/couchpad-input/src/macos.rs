@@ -77,6 +77,18 @@ extern "C" {
     fn AXIsProcessTrusted() -> bool;
 }
 
+#[link(name = "AppKit", kind = "framework")]
+extern "C" {}
+
+#[link(name = "objc")]
+extern "C" {
+    fn objc_getClass(name: *const libc::c_char) -> *mut c_void;
+    fn sel_registerName(name: *const libc::c_char) -> *const c_void;
+    fn objc_msgSend();
+    fn objc_autoreleasePoolPush() -> *mut c_void;
+    fn objc_autoreleasePoolPop(pool: *mut c_void);
+}
+
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGEventCreate(source: CGEventSourceRef) -> CGEventRef;
@@ -366,6 +378,139 @@ fn post_modifier_tap(keycode: u16, down_flags: u64) {
     }
 }
 
+// NX media key constants (<IOKit/hidsystem/ev_keymap.h>)
+const NX_KEYTYPE_SOUND_UP: i32 = 0;
+const NX_KEYTYPE_SOUND_DOWN: i32 = 1;
+const NX_KEYTYPE_BRIGHTNESS_UP: i32 = 2;
+const NX_KEYTYPE_BRIGHTNESS_DOWN: i32 = 3;
+const NX_KEYTYPE_MUTE: i32 = 7;
+const NX_KEYTYPE_PLAY: i32 = 16;
+const NX_KEYTYPE_NEXT: i32 = 17;
+const NX_KEYTYPE_PREVIOUS: i32 = 18;
+const NS_EVENT_TYPE_SYSTEM_DEFINED: usize = 14;
+const NX_SUBTYPE_AUX_CONTROL_BUTTONS: i16 = 8;
+
+/// Create an autoreleased `CGEventRef` representing a native macOS hardware media key press/release.
+/// Caller must run inside an autorelease pool and must NOT `CFRelease` the returned autoreleased `CGEventRef`.
+unsafe fn create_nx_media_cg_event(key_type: i32, key_down: bool) -> CGEventRef {
+    type MsgSendOtherEvent = unsafe extern "C" fn(
+        *mut c_void,
+        *const c_void,
+        usize,
+        CGPoint,
+        usize,
+        f64,
+        isize,
+        *const c_void,
+        i16,
+        isize,
+        isize,
+    ) -> *mut c_void;
+    type MsgSendCGEvent = unsafe extern "C" fn(*mut c_void, *const c_void) -> CGEventRef;
+
+    let cls = objc_getClass(c"NSEvent".as_ptr());
+    if cls.is_null() {
+        return std::ptr::null_mut();
+    }
+    let sel_other = sel_registerName(
+        c"otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"
+            .as_ptr(),
+    );
+    let sel_cg = sel_registerName(c"CGEvent".as_ptr());
+
+    let flags: usize = if key_down { 0x0a00 } else { 0x0b00 };
+    let state_byte: isize = if key_down { 0x0a } else { 0x0b };
+    let data1: isize = ((key_type as isize) << 16) | (state_byte << 8);
+
+    let msg_other: MsgSendOtherEvent = std::mem::transmute(objc_msgSend as *const c_void);
+    let ns_ev = msg_other(
+        cls,
+        sel_other,
+        NS_EVENT_TYPE_SYSTEM_DEFINED,
+        CGPoint { x: 0.0, y: 0.0 },
+        flags,
+        0.0,
+        0,
+        std::ptr::null(),
+        NX_SUBTYPE_AUX_CONTROL_BUTTONS,
+        data1,
+        -1,
+    );
+    if ns_ev.is_null() {
+        return std::ptr::null_mut();
+    }
+    let msg_cg: MsgSendCGEvent = std::mem::transmute(objc_msgSend as *const c_void);
+    msg_cg(ns_ev, sel_cg)
+}
+
+fn post_nx_media_key(key_type: i32) {
+    unsafe {
+        let pool = objc_autoreleasePoolPush();
+        let down = create_nx_media_cg_event(key_type, true);
+        if !down.is_null() {
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+        }
+        objc_autoreleasePoolPop(pool);
+    }
+    thread::sleep(Duration::from_millis(12));
+    unsafe {
+        let pool = objc_autoreleasePoolPush();
+        let up = create_nx_media_cg_event(key_type, false);
+        if !up.is_null() {
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+        }
+        objc_autoreleasePoolPop(pool);
+    }
+}
+
+fn spawn_reaped(mut cmd: Command) -> Result<()> {
+    let mut child = cmd.spawn()?;
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Split UTF-8 text into UTF-16 chunks of at most 16 `u16` code units without splitting surrogate pairs.
+/// `CGEventKeyboardSetUnicodeString` silently truncates payloads beyond ~20 UTF-16 units.
+fn chunk_utf16_for_cgevent(text: &str) -> Vec<Vec<u16>> {
+    const MAX_UNITS: usize = 16;
+    let mut chunks = Vec::new();
+    let mut cur = Vec::with_capacity(MAX_UNITS);
+    let mut buf = [0u16; 2];
+    for ch in text.chars() {
+        let encoded = ch.encode_utf16(&mut buf);
+        if !cur.is_empty() && cur.len() + encoded.len() > MAX_UNITS {
+            chunks.push(std::mem::replace(&mut cur, Vec::with_capacity(MAX_UNITS)));
+        }
+        cur.extend_from_slice(encoded);
+    }
+    if !cur.is_empty() {
+        chunks.push(cur);
+    }
+    chunks
+}
+
+fn post_unicode_chunk(utf16: &[u16]) {
+    if utf16.is_empty() {
+        return;
+    }
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, true);
+        if !down.is_null() {
+            CGEventKeyboardSetUnicodeString(down, utf16.len(), utf16.as_ptr());
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+            CFRelease(down);
+        }
+        let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, false);
+        if !up.is_null() {
+            CGEventKeyboardSetUnicodeString(up, utf16.len(), utf16.as_ptr());
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(up);
+        }
+    }
+}
+
 pub struct MacInputBackend {
     left_down: AtomicBool,
     right_down: AtomicBool,
@@ -624,58 +769,35 @@ impl InputBackend for MacInputBackend {
 
     fn send_media(&self, command: &str) -> Result<()> {
         match command.trim().to_ascii_lowercase().as_str() {
-            "volume_up" => {
-                Command::new("osascript")
-                    .args([
-                        "-e",
-                        "set volume output volume ((output volume of (get volume settings)) + 6)",
-                    ])
-                    .spawn()?;
-            }
-            "volume_down" => {
-                Command::new("osascript")
-                    .args([
-                        "-e",
-                        "set volume output volume ((output volume of (get volume settings)) - 6)",
-                    ])
-                    .spawn()?;
-            }
-            "mute" => {
-                Command::new("osascript")
-                    .args([
-                        "-e",
-                        "set volume output muted (not (output muted of (get volume settings)))",
-                    ])
-                    .spawn()?;
-            }
-            "play_pause" => {
-                // F8 / media play-pause fallback: send space or Apple Music/Spotify/System media key via osascript
-                // Using Swift-free media key or key code 16 (System Defined) is tricky; try MediaRemote/AppleScript fallback
-                Command::new("osascript")
-                    .args([
-                        "-e",
-                        "tell application \"System Events\" to key code 49",
-                    ])
-                    .spawn()?;
+            "volume_up" => post_nx_media_key(NX_KEYTYPE_SOUND_UP),
+            "volume_down" => post_nx_media_key(NX_KEYTYPE_SOUND_DOWN),
+            "mute" => post_nx_media_key(NX_KEYTYPE_MUTE),
+            "play_pause" => post_nx_media_key(NX_KEYTYPE_PLAY),
+            "next_track" | "next" => post_nx_media_key(NX_KEYTYPE_NEXT),
+            "prev_track" | "previous" | "prev" => post_nx_media_key(NX_KEYTYPE_PREVIOUS),
+            "brightness_up" => post_nx_media_key(NX_KEYTYPE_BRIGHTNESS_UP),
+            "brightness_down" => post_nx_media_key(NX_KEYTYPE_BRIGHTNESS_DOWN),
+            "input_source" => {
+                self.send_hotkey(&["ctrl".into(), "space".into()])?;
             }
             "lock_screen" => {
                 // Ctrl + Cmd + Q locks screen on macOS without requiring private frameworks
                 self.send_hotkey(&["ctrl".into(), "cmd".into(), "q".into()])?;
             }
             "mission_control" => {
-                Command::new("open")
-                    .args(["-a", "Mission Control"])
-                    .spawn()?;
+                let mut cmd = Command::new("open");
+                cmd.args(["-a", "Mission Control"]);
+                spawn_reaped(cmd)?;
             }
             "app_expose" => {
-                Command::new("open")
-                    .args(["-a", "Mission Control", "--args", "2"])
-                    .spawn()?;
+                let mut cmd = Command::new("open");
+                cmd.args(["-a", "Mission Control", "--args", "2"]);
+                spawn_reaped(cmd)?;
             }
             "show_desktop" => {
-                Command::new("open")
-                    .args(["-a", "Mission Control", "--args", "1"])
-                    .spawn()?;
+                let mut cmd = Command::new("open");
+                cmd.args(["-a", "Mission Control", "--args", "1"]);
+                spawn_reaped(cmd)?;
             }
             "voice_input" => {
                 trigger_smart_voice_input();
@@ -686,23 +808,12 @@ impl InputBackend for MacInputBackend {
     }
 
     fn send_text(&self, text: &str) -> Result<()> {
-        let utf16: Vec<u16> = text.encode_utf16().collect();
-        if utf16.is_empty() {
-            return Ok(());
-        }
-        unsafe {
-            let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, true);
-            if !down.is_null() {
-                CGEventKeyboardSetUnicodeString(down, utf16.len(), utf16.as_ptr());
-                CGEventPost(K_CG_HID_EVENT_TAP, down);
-                CFRelease(down);
+        let chunks = chunk_utf16_for_cgevent(text);
+        for (idx, chunk) in chunks.iter().enumerate() {
+            if idx > 0 {
+                thread::sleep(Duration::from_millis(4));
             }
-            let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, false);
-            if !up.is_null() {
-                CGEventKeyboardSetUnicodeString(up, utf16.len(), utf16.as_ptr());
-                CGEventPost(K_CG_HID_EVENT_TAP, up);
-                CFRelease(up);
-            }
+            post_unicode_chunk(chunk);
         }
         Ok(())
     }
@@ -792,4 +903,31 @@ fn mac_virtual_keycode(key: &str) -> Option<u16> {
         "up" => 0x7e,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunks_long_cjk_and_surrogate_pairs_without_truncation() {
+        let input = "这是一段超过二十个字符的中文语音转写测试😀🚀，用来确认不会丢失任何字或表情！";
+        let chunks = chunk_utf16_for_cgevent(input);
+        assert!(chunks.len() >= 3);
+        assert!(chunks.iter().all(|c| !c.is_empty() && c.len() <= 16));
+        let reconstructed = String::from_utf16(&chunks.concat()).expect("valid UTF-16");
+        assert_eq!(reconstructed, input);
+    }
+
+    #[test]
+    fn builds_valid_nx_media_cgevent_without_posting() {
+        unsafe {
+            let pool = objc_autoreleasePoolPush();
+            let down = create_nx_media_cg_event(NX_KEYTYPE_PLAY, true);
+            let up = create_nx_media_cg_event(NX_KEYTYPE_PLAY, false);
+            assert!(!down.is_null());
+            assert!(!up.is_null());
+            objc_autoreleasePoolPop(pool);
+        }
+    }
 }

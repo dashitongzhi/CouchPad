@@ -1,5 +1,5 @@
 server:
-  # 自定义电脑显示名称（留空则自动使用本机 hostname）
+  # 自定义 Mac 显示名称（留空则自动使用本机 hostname）
   name: ""
   lan_port: 19420
   usb_mobile_port: 19421
@@ -14,10 +14,16 @@ touchpad:
   default_sensitivity: 1.4
   natural_scroll: true
 
+# ============================================================================
+# CouchPad 开发者标准三栏快捷键模板（保存后 250ms 自动热同步至 iPhone）
+# 三栏全部统一采用「顶排 2 个 2×1 主键 + 中下排 8 个 1×1 标准键」10 键同构布局：
+# - builtins：供第 1 栏「躺椅主控」标准预设与一键换键调用（不单独占顶栏标签）
+# - dev     ：顶栏第 2 栏「开发联调」（IDE / 终端 / 浏览器调试 10 键）
+# - media   ：顶栏第 3 栏「窗口媒体」（播放暂停、全屏、窗口与音量亮度锁屏 10 键）
+# ============================================================================
 groups:
-  # 内置快捷键池（供「主控台」4x3 自由编排与「+ 添加」，不单独占顶栏标签）
   - id: builtins
-    name: 内置快捷键
+    name: 主控核心池
     items:
       - id: voice_input
         label: 语音输入
@@ -27,13 +33,13 @@ groups:
           type: media
           command: voice_input
 
-      - id: kettu_voice
-        label: 语音切会话
+      - id: spotlight
+        label: 聚焦搜索
         icon: search
-        accent: orange
+        accent: cyan
         action:
-          type: shell
-          macos: "/Users/kral/.local/bin/kettu-voice"
+          type: hotkey
+          keys: ["mod", "space"]
 
       - id: switch_app
         label: 切应用
@@ -42,6 +48,30 @@ groups:
         action:
           type: hotkey
           keys: ["mod", "tab"]
+
+      - id: mission_control
+        label: 调度中心
+        icon: grid
+        accent: amber
+        action:
+          type: media
+          command: mission_control
+
+      - id: quick_palette
+        label: 快捷指令
+        icon: command
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "k"]
+
+      - id: terminal_interrupt
+        label: 终端中断
+        icon: octagon-x
+        accent: rose
+        action:
+          type: hotkey
+          keys: ["ctrl", "c"]
 
       - id: copy
         label: 复制
@@ -59,67 +89,29 @@ groups:
           type: hotkey
           keys: ["mod", "v"]
 
+      - id: select_all
+        label: 全选
+        icon: maximize
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "a"]
+
       - id: screenshot
-        label: 区域截屏
-        icon: folder
+        label: 截屏复制
+        icon: camera
         accent: emerald
         action:
           type: hotkey
-          keys: ["mod", "shift", "4"]
+          keys: ["ctrl", "shift", "mod", "4"]
 
-      - id: undo
-        label: 撤销
-        icon: refresh
-        accent: slate
-        action:
-          type: hotkey
-          keys: ["mod", "z"]
-
-      - id: close_tab
-        label: 关标签
-        icon: x
-        accent: rose
-        action:
-          type: hotkey
-          keys: ["mod", "w"]
-
-  - id: web
-    name: 常用网页
-    items:
-      - id: open_github
-        label: GitHub
-        icon: github
-        accent: cyan
-        action:
-          type: open_url
-          url: "https://github.com"
-
-  - id: media
-    name: 系统媒体
-    items:
-      - id: play_pause
-        label: 播放/暂停
-        icon: play
-        accent: cyan
+      - id: input_source
+        label: 切换输入法
+        icon: globe
+        accent: blue
         action:
           type: media
-          command: play_pause
-
-      - id: vol_up
-        label: 音量 +
-        icon: volume-2
-        accent: slate
-        action:
-          type: media
-          command: volume_up
-
-      - id: vol_down
-        label: 音量 -
-        icon: volume-1
-        accent: slate
-        action:
-          type: media
-          command: volume_down
+          command: input_source
 
       - id: mute
         label: 静音
@@ -130,9 +122,184 @@ groups:
           command: mute
 
       - id: lock_screen
-        label: 锁屏
+        label: 锁屏休息
         icon: lock
         accent: rose
         action:
           type: media
           command: lock_screen
+
+      # --- 自定义专属动作标准模板（复制下方 7 行改一下即可） ---
+      # - id: open_localhost
+      #   label: 本地预览
+      #   icon: globe
+      #   accent: emerald
+      #   action:
+      #     type: open_url
+      #     url: "http://localhost:3000"
+
+  - id: dev
+    name: 开发联调
+    items:
+      - id: quick_open
+        label: 快速打开
+        icon: file-search
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "p"]
+
+      - id: cmd_palette
+        label: 命令面板
+        icon: square-terminal
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["shift", "mod", "p"]
+
+      - id: toggle_terminal
+        label: 开关终端
+        icon: terminal
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["ctrl", "`"]
+
+      - id: toggle_sidebar
+        label: 开关侧栏
+        icon: panel-left
+        accent: slate
+        action:
+          type: hotkey
+          keys: ["mod", "b"]
+
+      - id: find
+        label: 页内查找
+        icon: search
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "f"]
+
+      - id: save
+        label: 保存文件
+        icon: save
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["mod", "s"]
+
+      - id: refresh
+        label: 刷新预览
+        icon: refresh
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["mod", "r"]
+
+      - id: devtools
+        label: 调试面板
+        icon: bug
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["alt", "mod", "i"]
+
+      - id: prev_tab
+        label: 上个标签
+        icon: arrow-left
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["shift", "mod", "["]
+
+      - id: next_tab
+        label: 下个标签
+        icon: arrow-right
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["shift", "mod", "]"]
+
+  - id: media
+    name: 窗口媒体
+    items:
+      - id: play_pause
+        label: 播放/暂停
+        icon: play
+        accent: cyan
+        action:
+          type: media
+          command: play_pause
+
+      - id: fullscreen
+        label: 全屏切换
+        icon: maximize
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["ctrl", "mod", "f"]
+
+      - id: browser_back
+        label: 页面后退
+        icon: arrow-left
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["mod", "["]
+
+      - id: browser_forward
+        label: 页面前进
+        icon: arrow-right
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["mod", "]"]
+
+      - id: new_tab
+        label: 新建标签
+        icon: plus
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["mod", "t"]
+
+      - id: close_tab
+        label: 关闭标签
+        icon: x
+        accent: rose
+        action:
+          type: hotkey
+          keys: ["mod", "w"]
+
+      - id: vol_down
+        label: 音量 -
+        icon: volume-1
+        accent: slate
+        action:
+          type: media
+          command: volume_down
+
+      - id: vol_up
+        label: 音量 +
+        icon: volume-2
+        accent: slate
+        action:
+          type: media
+          command: volume_up
+
+      - id: brightness_down
+        label: 屏幕变暗
+        icon: moon
+        accent: amber
+        action:
+          type: media
+          command: brightness_down
+
+      - id: brightness_up
+        label: 屏幕变亮
+        icon: sun
+        accent: amber
+        action:
+          type: media
+          command: brightness_up

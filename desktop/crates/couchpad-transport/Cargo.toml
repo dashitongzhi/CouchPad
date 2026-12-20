@@ -11,3 +11,6 @@ mdns-sd = { workspace = true }
 plist = { workspace = true }
 serde = { workspace = true }
 hostname = { workspace = true }
+btleplug = "0.13.6"
+futures-util = "0.3"
+uuid = "1"

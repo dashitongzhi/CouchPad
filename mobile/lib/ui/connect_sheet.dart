@@ -25,9 +25,9 @@ class _ConnectSheetState extends State<ConnectSheet> {
   late final TextEditingController _usbPortCtrl;
   late final TextEditingController _tokenCtrl;
   late ConnectionMode _mode;
-  late String _targetOs;
   late double _sensitivity;
   late bool _naturalScroll;
+  String? _error;
 
   @override
   void initState() {
@@ -39,7 +39,6 @@ class _ConnectSheetState extends State<ConnectSheet> {
     _usbPortCtrl = TextEditingController(text: c.usbPort.toString());
     _tokenCtrl = TextEditingController(text: c.token);
     _mode = c.mode;
-    _targetOs = c.targetOs;
     _sensitivity = c.sensitivity;
     _naturalScroll = c.naturalScroll;
   }
@@ -74,11 +73,23 @@ class _ConnectSheetState extends State<ConnectSheet> {
   Future<void> _save() async {
     final lanPort = int.tryParse(_lanPortCtrl.text.trim()) ?? 19420;
     final usbPort = int.tryParse(_usbPortCtrl.text.trim()) ?? 19421;
-    await widget.controller.setTargetOs(_targetOs);
-    await widget.controller.updateTouchpadSettings(
-      sensitivity: _sensitivity,
-      naturalScroll: _naturalScroll,
-    );
+    if ([lanPort, usbPort].any((port) => port < 1 || port > 65535) ||
+        int.tryParse(_lanPortCtrl.text.trim()) == null ||
+        int.tryParse(_usbPortCtrl.text.trim()) == null ||
+        (_mode == ConnectionMode.lanOnly && _hostCtrl.text.trim().isEmpty) ||
+        _tokenCtrl.text.trim().isEmpty) {
+      setState(() => _error = '请填写配对 Token、有效端口 (1–65535)，仅 LAN 模式需填写电脑地址');
+      return;
+    }
+    final sensChanged =
+        (_sensitivity - widget.controller.sensitivity).abs() > 0.001;
+    final scrollChanged = _naturalScroll != widget.controller.naturalScroll;
+    if (sensChanged || scrollChanged) {
+      await widget.controller.updateTouchpadSettings(
+        sensitivity: sensChanged ? _sensitivity : null,
+        naturalScroll: scrollChanged ? _naturalScroll : null,
+      );
+    }
     await widget.controller.updateConnectionSettings(
       customName: _nameCtrl.text.trim(),
       host: _hostCtrl.text.trim(),
@@ -137,8 +148,11 @@ class _ConnectSheetState extends State<ConnectSheet> {
                   onPressed: _scanQr,
                   leading: Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: Icon(lc.LucideIcons.qrCode,
-                        size: 14, color: CouchColors.appleBlue),
+                    child: Icon(
+                      lc.LucideIcons.qrCode,
+                      size: 14,
+                      color: CouchColors.appleBlue,
+                    ),
                   ),
                   child: const Text('扫码配对新电脑'),
                 ),
@@ -184,32 +198,24 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 runSpacing: 6,
                 children: [
                   _audioDeviceChip('system', '跟随 Mac 系统默认'),
-                  ...widget.controller.macAudioInputs
-                      .map((dev) => _audioDeviceChip(dev, dev)),
+                  ...widget.controller.macAudioInputs.map(
+                    (dev) => _audioDeviceChip(dev, dev),
+                  ),
                 ],
               ),
             ],
-            const SizedBox(height: 14),
-            // OS selection (macOS active, Windows reserved)
-            _sectionTitle('目标电脑系统'),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _osChip('macos', '⌘ macOS', enabled: true),
-                const SizedBox(width: 8),
-                _osChip('windows', '⊞ Windows (即将适配)', enabled: false),
-              ],
-            ),
             if (saved.isNotEmpty) ...[
               const SizedBox(height: 16),
-              _sectionTitle('已记住的电脑（插线或同网自动直连）'),
+              _sectionTitle('已记住的 Mac（插线或近场自动直连）'),
               const SizedBox(height: 8),
               ...saved.map((d) {
                 final isCurrent = d.token == widget.controller.token;
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: isCurrent
                         ? CouchColors.appleBlue.withValues(alpha: 0.12)
@@ -223,8 +229,11 @@ class _ConnectSheetState extends State<ConnectSheet> {
                   ),
                   child: Row(
                     children: [
-                      Icon(lc.LucideIcons.laptop,
-                          size: 16, color: CouchColors.textPrimary),
+                      Icon(
+                        lc.LucideIcons.laptop,
+                        size: 16,
+                        color: CouchColors.textPrimary,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: GestureDetector(
@@ -258,19 +267,32 @@ class _ConnectSheetState extends State<ConnectSheet> {
                       if (isCurrent)
                         Padding(
                           padding: const EdgeInsets.only(right: 4),
-                          child: Icon(lc.LucideIcons.check,
-                              size: 15, color: CouchColors.appleBlue),
+                          child: Icon(
+                            lc.LucideIcons.check,
+                            size: 15,
+                            color: CouchColors.appleBlue,
+                          ),
                         ),
                       IconButton(
                         onPressed: () async {
                           await widget.controller.removeSavedDevice(d.token);
+                          if (_tokenCtrl.text.trim() == d.token) {
+                            _tokenCtrl.clear();
+                            _hostCtrl.clear();
+                            _nameCtrl.clear();
+                          }
                           if (mounted) setState(() {});
                         },
                         padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints.tightFor(width: 28, height: 28),
-                        icon: Icon(lc.LucideIcons.trash2,
-                            size: 14, color: CouchColors.textMuted),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 28,
+                          height: 28,
+                        ),
+                        icon: Icon(
+                          lc.LucideIcons.trash2,
+                          size: 14,
+                          color: CouchColors.textMuted,
+                        ),
                       ),
                     ],
                   ),
@@ -282,7 +304,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _modeChip(ConnectionMode.auto, '自动 (USB+LAN)'),
+                _modeChip(ConnectionMode.auto, '自动'),
                 const SizedBox(width: 8),
                 _modeChip(ConnectionMode.usbOnly, '仅 USB'),
                 const SizedBox(width: 8),
@@ -290,6 +312,53 @@ class _ConnectSheetState extends State<ConnectSheet> {
               ],
             ),
             const SizedBox(height: 14),
+            Row(
+              children: [
+                _modeChip(ConnectionMode.autoBle, '自动 + 蓝牙备用'),
+                const SizedBox(width: 8),
+                _modeChip(ConnectionMode.bleOnly, '仅蓝牙'),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              switch (_mode) {
+                ConnectionMode.autoBle || ConnectionMode.bleOnly =>
+                  'Mac 菜单栏勾选「启用蓝牙备用 (BLE)」后可用；自动模式下仅在其他通道不可用时接管。',
+                ConnectionMode.auto =>
+                  '优先 USB 有线，其次 AWDL 近场无线（类 AirDrop 免路由直连）与局域网。',
+                ConnectionMode.usbOnly => '使用数据线连接 Mac，首次插线请在 iPhone 上点击信任此电脑。',
+                ConnectionMode.lanOnly => '直连填写的 Mac 局域网 IP（支持普通 Wi-Fi 或 Tailscale）。',
+              },
+              style: TextStyle(color: CouchColors.textSecondary, fontSize: 12),
+            ),
+            ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) {
+                final c = widget.controller;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        c.isConnected
+                            ? '${c.hostName} · ${c.activeChannel} 已连接'
+                            : c.statusDetail,
+                        style: TextStyle(
+                          color: CouchColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (!c.isConnected && c.token.isNotEmpty)
+                      TextButton(
+                        onPressed: c.onAppResumed,
+                        child: const Text('立即重试'),
+                      ),
+                  ],
+                );
+              },
+            ),
+            if (_error != null)
+              Text(_error!, style: TextStyle(color: CouchColors.appleRed)),
             _labeledInput(_nameCtrl, '电脑自定义名称', '例如：我的 MacBook Pro'),
             const SizedBox(height: 10),
             Row(
@@ -301,8 +370,12 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 1,
-                  child: _labeledInput(_lanPortCtrl, 'LAN 端口', '19420',
-                      isNumber: true),
+                  child: _labeledInput(
+                    _lanPortCtrl,
+                    'LAN 端口',
+                    '19420',
+                    isNumber: true,
+                  ),
                 ),
               ],
             ),
@@ -316,8 +389,12 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 1,
-                  child: _labeledInput(_usbPortCtrl, 'USB 端口', '19421',
-                      isNumber: true),
+                  child: _labeledInput(
+                    _usbPortCtrl,
+                    'USB 端口',
+                    '19421',
+                    isNumber: true,
+                  ),
                 ),
               ],
             ),
@@ -326,16 +403,23 @@ class _ConnectSheetState extends State<ConnectSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                Text('灵敏度',
-                    style: TextStyle(
-                        color: CouchColors.textSecondary, fontSize: 13)),
+                Text(
+                  '灵敏度',
+                  style: TextStyle(
+                    color: CouchColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: ShadSlider(
                     initialValue: _sensitivity,
                     min: 0.6,
                     max: 3.0,
-                    onChanged: (v) => setState(() => _sensitivity = v),
+                    onChanged: (v) {
+                      setState(() => _sensitivity = v);
+                      widget.controller.updateTouchpadSettings(sensitivity: v);
+                    },
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -356,13 +440,20 @@ class _ConnectSheetState extends State<ConnectSheet> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Text('Mac 自然滚动方向',
-                    style: TextStyle(
-                        color: CouchColors.textSecondary, fontSize: 13)),
+                Text(
+                  'Mac 自然滚动方向',
+                  style: TextStyle(
+                    color: CouchColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
                 const Spacer(),
                 ShadSwitch(
                   value: _naturalScroll,
-                  onChanged: (v) => setState(() => _naturalScroll = v),
+                  onChanged: (v) {
+                    setState(() => _naturalScroll = v);
+                    widget.controller.updateTouchpadSettings(naturalScroll: v);
+                  },
                 ),
               ],
             ),
@@ -419,14 +510,19 @@ class _ConnectSheetState extends State<ConnectSheet> {
                     end: Alignment.bottomRight,
                     colors: [bodyColor, keyColor],
                   ),
-                  border: Border.all(color: CouchColors.borderStrong, width: 0.8),
+                  border: Border.all(
+                    color: CouchColors.borderStrong,
+                    width: 0.8,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 label,
                 style: TextStyle(
-                  color: active ? CouchColors.appleBlue : CouchColors.textPrimary,
+                  color: active
+                      ? CouchColors.appleBlue
+                      : CouchColors.textPrimary,
                   fontSize: 12,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                 ),
@@ -506,43 +602,6 @@ class _ConnectSheetState extends State<ConnectSheet> {
     );
   }
 
-  Widget _osChip(String osKey, String text, {required bool enabled}) {
-    final active = _targetOs == osKey;
-    return Expanded(
-      child: GestureDetector(
-        onTap: enabled ? () => setState(() => _targetOs = osKey) : null,
-        child: Opacity(
-          opacity: enabled ? 1.0 : 0.42,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active
-                  ? CouchColors.appleBlue.withValues(alpha: 0.16)
-                  : CouchColors.bgCanvas,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: active
-                    ? CouchColors.appleBlue.withValues(alpha: 0.7)
-                    : CouchColors.borderSubtle,
-              ),
-            ),
-            child: Text(
-              text,
-              style: TextStyle(
-                color:
-                    active ? CouchColors.appleBlue : CouchColors.textSecondary,
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _modeChip(ConnectionMode m, String text) {
     final active = _mode == m;
     return Expanded(
@@ -600,13 +659,15 @@ class _ConnectSheetState extends State<ConnectSheet> {
         Text(
           label,
           style: TextStyle(
-              color: CouchColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w500),
+            color: CouchColors.textSecondary,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+          ),
         ),
         const SizedBox(height: 5),
         ShadInput(
           controller: ctrl,
+          obscureText: ctrl == _tokenCtrl,
           placeholder: Text(hint),
           keyboardType: isNumber ? TextInputType.number : TextInputType.text,
         ),

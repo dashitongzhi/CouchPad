@@ -8,35 +8,47 @@ import '../transport/couchpad_client.dart';
 
 class CouchStatusBar extends StatelessWidget {
   final CouchPadController controller;
+  final bool editMode;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenEditor;
+  final VoidCallback onOpenTextInput;
 
   const CouchStatusBar({
     super.key,
     required this.controller,
+    this.editMode = false,
     required this.onOpenSettings,
     required this.onOpenEditor,
+    required this.onOpenTextInput,
   });
 
   @override
   Widget build(BuildContext context) {
     final (dotColor, subtitle) = switch (controller.status) {
       ConnectionStatus.connected => (
-          CouchColors.appleGreen,
-          controller.rttMs != null
-              ? '${controller.activeChannel} · ${controller.rttMs} ms'
-              : controller.activeChannel,
-        ),
-      ConnectionStatus.listening => (CouchColors.appleAmber, '等待连接'),
+        CouchColors.appleGreen,
+        controller.rttMs != null
+            ? '${controller.activeChannel} · ${controller.rttMs} ms'
+            : controller.activeChannel,
+      ),
+      ConnectionStatus.listening => (
+        CouchColors.appleAmber,
+        controller.statusDetail.contains('配对失败')
+            ? '请重新配对'
+            : (controller.statusDetail.contains('唤醒') ? '唤醒重连中' : '等待连接'),
+      ),
       ConnectionStatus.connecting ||
-      ConnectionStatus.authenticating =>
-        (CouchColors.appleBlue, '连接中'),
-      ConnectionStatus.disconnected => (CouchColors.appleRed, '未连接'),
+      ConnectionStatus.authenticating => (CouchColors.appleBlue, '连接中'),
+      ConnectionStatus.disconnected => (
+        CouchColors.appleRed,
+        controller.token.isEmpty ? '扫码配对' : '未连接',
+      ),
     };
 
     final osGlyph = controller.isMac ? '⌘' : '⊞';
-    final displayHost =
-        controller.hostName.isEmpty ? 'MacBook' : controller.hostName;
+    final displayHost = controller.hostName.isEmpty
+        ? 'MacBook'
+        : controller.hostName;
 
     return SizedBox(
       height: 40,
@@ -45,71 +57,90 @@ class CouchStatusBar extends StatelessWidget {
         child: Row(
           children: [
             // Device & connection pill (tap to switch saved Mac or pair)
-            GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onOpenSettings();
-              },
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                height: 30,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: CouchColors.statusPillBg,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: CouchColors.borderSubtle),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6.5,
-                      height: 6.5,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: dotColor.withValues(alpha: 0.6),
-                            blurRadius: 6,
+            Flexible(
+              flex: 8,
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onOpenSettings();
+                },
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: CouchColors.statusPillBg,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: CouchColors.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6.5,
+                        height: 6.5,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: dotColor.withValues(alpha: 0.6),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          '$osGlyph $displayHost',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: CouchColors.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.1,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      '$osGlyph $displayHost',
-                      style: TextStyle(
-                        color: CouchColors.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.1,
+                      const SizedBox(width: 6),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: CouchColors.textSecondary,
+                          fontSize: 11,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: CouchColors.textSecondary,
-                        fontSize: 11,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
             const Spacer(),
+            if (controller.isConnected) ...[
+              _HeaderIconButton(
+                icon: lc.LucideIcons.keyboard,
+                tooltip: '文字直输与剪贴板',
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onOpenTextInput();
+                },
+              ),
+              const SizedBox(width: 6),
+            ],
             if (controller.groups.isNotEmpty) ...[
               _HeaderIconButton(
                 icon: lc.LucideIcons.layoutGrid,
                 tooltip: '编排快捷键',
+                active: editMode,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   onOpenEditor();
                 },
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
             ],
             _HeaderIconButton(
               icon: lc.LucideIcons.slidersHorizontal,
@@ -129,11 +160,13 @@ class CouchStatusBar extends StatelessWidget {
 class _HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
+  final bool active;
   final VoidCallback onTap;
 
   const _HeaderIconButton({
     required this.icon,
     required this.tooltip,
+    this.active = false,
     required this.onTap,
   });
 
@@ -142,16 +175,30 @@ class _HeaderIconButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: CouchColors.statusPillBg,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: CouchColors.borderSubtle),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+          child: Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: active
+                  ? CouchColors.appleBlue.withValues(alpha: 0.18)
+                  : CouchColors.statusPillBg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: active
+                    ? CouchColors.appleBlue.withValues(alpha: 0.75)
+                    : CouchColors.borderSubtle,
+              ),
+            ),
+            child: Icon(
+              icon,
+              size: 14.5,
+              color: active ? CouchColors.appleBlue : CouchColors.textSecondary,
+            ),
           ),
-          child: Icon(icon, size: 14.5, color: CouchColors.textSecondary),
         ),
       ),
     );

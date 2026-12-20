@@ -5,6 +5,7 @@ use couchpad_protocol::{
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use tracing::{info, warn};
 
 const DEFAULT_CONFIG_YAML: &str = include_str!("../../../config.example.yaml");
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppConfig {
     #[serde(default)]
     pub server: ServerConfig,
@@ -113,6 +114,9 @@ pub enum ActionSpec {
     Media {
         command: String,
     },
+    Sequence {
+        steps: Vec<ActionSpec>,
+    },
 }
 
 fn default_lan_port() -> u16 {
@@ -203,6 +207,7 @@ pub fn load_or_init_config(path: &Path) -> Result<AppConfig> {
         .with_context(|| format!("failed to read config at {}", path.display()))?;
     let mut cfg: AppConfig = serde_yaml::from_str(&raw)
         .with_context(|| format!("invalid YAML in {}", path.display()))?;
+    validate_config(&cfg).with_context(|| format!("invalid config in {}", path.display()))?;
 
     if cfg.auth.token.trim().is_empty() {
         let token = generate_token_hex();
@@ -221,14 +226,62 @@ pub fn load_or_init_config(path: &Path) -> Result<AppConfig> {
     Ok(cfg)
 }
 
-/// Watch `path` for changes and publish validated snapshots over `tx`.
+pub fn validate_config(cfg: &AppConfig) -> Result<()> {
+    anyhow::ensure!(cfg.groups.len() <= 64, "too many groups (max 64)");
+    let mut group_ids = HashSet::new();
+    let mut action_ids = HashSet::new();
+    for group in &cfg.groups {
+        anyhow::ensure!(!group.id.trim().is_empty(), "group id cannot be empty");
+        anyhow::ensure!(group_ids.insert(group.id.clone()), "duplicate group id: {}", group.id);
+        anyhow::ensure!(group.items.len() <= 128, "too many actions in group {}", group.id);
+        for item in &group.items {
+            anyhow::ensure!(!item.id.trim().is_empty(), "action id cannot be empty");
+            anyhow::ensure!(action_ids.insert(item.id.clone()), "duplicate action id: {}", item.id);
+            anyhow::ensure!(!item.label.trim().is_empty(), "action {} label cannot be empty", item.id);
+            validate_action(&item.action).with_context(|| format!("action {}", item.id))?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_action(action: &ActionSpec) -> Result<()> {
+    match action {
+        ActionSpec::OpenUrl { url } => anyhow::ensure!(!url.trim().is_empty(), "url cannot be empty"),
+        ActionSpec::Hotkey { keys } => anyhow::ensure!(!keys.is_empty(), "hotkey needs at least one key"),
+        ActionSpec::Shell { macos, windows, command } => anyhow::ensure!(
+            [macos, windows, command].iter().any(|v| v.as_deref().is_some_and(|s| !s.trim().is_empty())),
+            "shell needs a command"
+        ),
+        ActionSpec::Media { command } => anyhow::ensure!(!command.trim().is_empty(), "media command cannot be empty"),
+        ActionSpec::Sequence { steps } => {
+            anyhow::ensure!(!steps.is_empty(), "sequence needs at least one step");
+            anyhow::ensure!(steps.len() <= 32, "sequence has too many steps (max 32)");
+            for step in steps { validate_action(step)?; }
+        }
+    }
+    Ok(())
+}
+
+/// Watch `path` (following symlinks if any) for changes and publish validated snapshots over `tx`.
 pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>>) -> Result<()> {
-    let watch_dir = path
+    let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    let watch_dir = canonical
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."))
         .to_path_buf();
-    let target_name = path.file_name().map(|n| n.to_os_string());
+    let orig_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf);
+
+    let mut target_names = HashSet::new();
+    if let Some(n) = canonical.file_name() {
+        target_names.insert(n.to_os_string());
+    }
+    if let Some(n) = path.file_name() {
+        target_names.insert(n.to_os_string());
+    }
 
     let (notify_tx, mut notify_rx) = tokio::sync::mpsc::channel::<()>(16);
 
@@ -236,9 +289,8 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
         move |res: std::result::Result<Event, notify::Error>| {
             if let Ok(event) = res {
                 let matches = event.paths.iter().any(|p| {
-                    target_name
-                        .as_ref()
-                        .map(|n| p.file_name() == Some(n.as_os_str()))
+                    p.file_name()
+                        .map(|n| target_names.is_empty() || target_names.contains(n))
                         .unwrap_or(true)
                 });
                 if matches {
@@ -249,6 +301,11 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
     )?;
 
     watcher.watch(&watch_dir, RecursiveMode::NonRecursive)?;
+    if let Some(ref od) = orig_dir {
+        if od != &watch_dir && od.exists() {
+            let _ = watcher.watch(od, RecursiveMode::NonRecursive);
+        }
+    }
 
     tokio::spawn(async move {
         // Keep watcher alive inside this task
@@ -265,6 +322,10 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
                 .and_then(|s| serde_yaml::from_str::<AppConfig>(&s).context("parse YAML"))
             {
                 Ok(mut new_cfg) => {
+                    if let Err(err) = validate_config(&new_cfg) {
+                        warn!(?err, "config.yaml validation failed; keeping previous valid config");
+                        continue;
+                    }
                     // Preserve existing token if user accidentally cleared it during hot edit
                     if new_cfg.auth.token.trim().is_empty() {
                         new_cfg.auth.token = tx.borrow().config.auth.token.clone();
@@ -282,4 +343,36 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
     });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str) -> ActionItem {
+        ActionItem {
+            id: id.into(), label: "Test".into(), icon: "zap".into(), accent: "cyan".into(),
+            action: ActionSpec::Hotkey { keys: vec!["cmd".into(), "k".into()] },
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_action_ids() {
+        let cfg = AppConfig { groups: vec![ActionGroup { id: "g".into(), name: "G".into(), items: vec![item("same"), item("same")] }], ..Default::default() };
+        assert!(validate_config(&cfg).is_err());
+    }
+
+    #[test]
+    fn accepts_nested_sequence() {
+        let cfg = AppConfig { groups: vec![ActionGroup {
+            id: "g".into(), name: "G".into(), items: vec![ActionItem {
+                id: "seq".into(), label: "Sequence".into(), icon: "zap".into(), accent: "cyan".into(),
+                action: ActionSpec::Sequence { steps: vec![
+                    ActionSpec::Hotkey { keys: vec!["cmd".into(), "l".into()] },
+                    ActionSpec::OpenUrl { url: "https://example.com".into() },
+                ] },
+            }],
+        }], ..Default::default() };
+        assert!(validate_config(&cfg).is_ok());
+    }
 }

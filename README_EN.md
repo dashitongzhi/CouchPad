@@ -7,10 +7,9 @@
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
   <p>
-    <code>Flutter (iOS / Android)</code> ·
-    <code>Rust Daemon</code> ·
-    <code>Swift AWDL Bridge</code> ·
-    <code>USB &lt; 1ms</code> ·
+    <code>iOS (Flutter + Swift Native)</code> ·
+    <code>macOS (Rust Daemon + Menu Bar App)</code> ·
+    <code>USB / AWDL / LAN / BLE</code> ·
     <code>Zero Cloud Relay</code>
   </p>
 </div>
@@ -29,11 +28,12 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 
 ## Key Features
 
-### 1. Customizable 4×3 Shortcut Deck + Core Mac Utility Row
+### 1. Customizable 4×3 Shortcut Deck + Core Mac Utility Row + Direct Text Input
 - **Tetris-like 4×3 Bento Canvas (up to 12 cells)**: Tap the edit button or long-press any keycap to enter inline edit mode — freely drag to move/swap and resize tiles from `1×1` up to `4×3` with strict zero-overlap collision detection.
-- **Dedicated Mac Core Utility Row**: Always-accessible `tab ⇥`, `delete ⌫`, `return ⏎`, `caps ⇪` (Caps Lock / IME toggle), and an **inverted-T arrow cluster** right under your thumb.
+- **Dedicated Mac Core Utility Row**: Always-accessible `esc`, `tab ⇥`, `space`, `delete ⌫`, `return ⏎`, and an **inverted-T arrow cluster** right under your thumb.
+- **Direct Text & Clipboard Send**: Tap the top-bar keyboard button to type arbitrary-length CJK/code/emoji directly at your Mac cursor (losslessly chunked over `CGEvent`) or paste your iPhone clipboard in one tap.
 - **Draggable Split Handle**: Drag the center bar to adjust the keyboard-to-trackpad height ratio (`30%–72%`), double-tap to reset, automatically persisted.
-- **Declarative Hot-Reload (AI Agent Friendly)**: All shortcuts are driven by `desktop/config.yaml` on your Mac and synced live to your phone within **250ms** — no app rebuild required.
+- **Declarative Hot-Reload (AI Agent Friendly)**: All shortcuts are driven by `desktop/config.yaml` on your Mac and synced live to your iPhone within **250ms** — no app rebuild required.
 
 ### 2. Full macOS Multi-Touch Trackpad + Drag Lock + Graded Haptics
 - **One-Handed Palm Rejection**: Ignores accidental left/right/bottom grip touches and enforces a 120ms simultaneous chord window for 2-finger right-click.
@@ -56,17 +56,19 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 - **Mac Microphone Mode**: Live-enumerates all audio input devices connected to your Mac via **CoreAudio** (built-in mic, wireless receivers, virtual audio devices) so you can switch inputs right from your phone; automatically detects your active macOS IME via Carbon TIS and triggers the matching dictation shortcut (Doubao/ABC → `Fn`, WeType → `Left Ctrl`, Chatterfly → `Left Option`, Apple Pinyin → `F5`).
 - **iPhone Microphone Mode**: Uses native iOS `SFSpeechRecognizer` for live speech-to-text streaming directly into your Mac's active cursor — ideal from across the room.
 
-### 4. Zero-Relay Multi-Transport (`USB > AWDL > LAN`)
-- **USB Direct (`< 1ms`, bypasses AP isolation, no MFi required)**: Automatic `usbmuxd` tunnel on iOS (`127.0.0.1:19421`); `adb reverse` helper script for Android (`desktop/scripts/android-usb.sh`).
-- **AWDL Peer-to-Peer (`2–5ms`, AirDrop-style, bypasses AP isolation)**: Direct Mac ↔ iPhone wireless transport via Apple `Network.framework` (`includePeerToPeer = true`) without disrupting normal Wi-Fi internet access.
-- **LAN TCP + mDNS (`2–8ms`)**: Zero-config local discovery, also works seamlessly over Tailscale.
-- **Saved Devices & Auto-Reconnect**: Pair once via QR code (HMAC-SHA256 challenge-response) and auto-reconnect on launch, with custom host display names.
+### 4. Direct connections and recovery
+
+- Auto prefers USB, then nearby discovery on iPhone, then LAN. A replacement connection must complete pairing before taking over. Reconnect runs after disconnects or missed heartbeats. Tap the device name to retry, switch, or forget a computer.
+- The AWDL label identifies Apple Network.framework discovery with `includePeerToPeer`. The system can also route over Wi-Fi. The displayed latency is measured round-trip time.
+- iPhone uses usbmuxd. For Android, authorize USB debugging and run `desktop/scripts/android-usb.sh` or `adb reverse tcp:19421 tcp:19420`.
+- BLE is optional. Enable it in the tray or pass `--ble`, then select automatic Bluetooth fallback or Bluetooth only on the phone. Use trusted environments. Challenge-response authentication does not encrypt the session.
+- [Build the desktop tray](desktop/scripts/README.md) to display the pairing QR code and manage startup at login. Older releases may lack these features.
 
 ---
 
 ## Download & Quick Start
 
-> **Note**: CouchPad requires installing **both the desktop daemon and a mobile client** (macOS on your Mac + iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
+> **Note**: CouchPad requires installing **both the desktop daemon and a mobile client** (macOS or a source build on Windows, plus iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
 
 ### Option 1: Download Prebuilt Packages (Recommended)
 
@@ -153,6 +155,14 @@ CouchPad/
 ├── docs/DESIGN.md               # Architecture & wire protocol specification
 └── AGENTS.md                    # Guide for AI Agents to manage desktop/config.yaml
 ```
+
+---
+
+## Roadmap
+
+Core development prioritizes a first-class **macOS + iOS** experience. Planned future expansions (foundational abstractions are already in place in the repo):
+- **Windows 10/11 Desktop**: Turnkey single-binary installer, audio input device switching, and unified tray UX;
+- **Android Client**: Native streaming speech recognition, zero-script automatic USB forwarding, and signed release builds.
 
 ---
 

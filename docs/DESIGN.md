@@ -213,7 +213,7 @@ flowchart TB
 
 ## 6. 四大「无中转」传输通道设计
 
-| 通道 | 绕开 AP 隔离 | 适用平台 | 典型延迟 | 落地阶段 |
+| 通道 | 绕开 AP 隔离 | 适用平台 | 设计预估延迟 | 落地阶段 |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. LAN TCP + mDNS** | 否（支持普通局域网 & Tailscale/WG） | 全平台 | 2–8 ms | **Phase 1** |
 | **2. USB 插线 (`usbmuxd`)** | **是** | iOS ↔ Mac/Win11（Android 走 `adb`） | **< 1 ms** | **Phase 1** |
@@ -222,7 +222,7 @@ flowchart TB
 
 ### 6.1 通道 1：LAN TCP 直连
 - Rust 监听 `0.0.0.0:19420`（端口可配），同时通过 `mdns-sd` 广播 `_couchpad._tcp.local.`。
-- Flutter 端支持：扫码配对、手动输入 IP:Port（含 Tailscale `100.x.x.x`）、局域网自动发现列表点击直连。
+- Flutter 端支持：扫码配对、手动输入 IP:Port（含 Tailscale `100.x.x.x`）、iOS 使用 Bonjour 自动尝试附近服务。已配对的电脑可从记忆列表切换。
 - 所有 TCP Socket 强制设置 `TCP_NODELAY = true`（关闭 Nagle 算法，杜绝鼠标移动粘包延迟）。
 
 ### 6.2 通道 2：USB 插线直连（免 MFi，立即可用）
@@ -236,7 +236,7 @@ flowchart TB
   5. 若手机 App 尚未打开导致 Connect 拒绝，Rust 按 1.5s 退避重试，打开 App 秒连。
 
 ### 6.3 通道 3：AWDL 类 AirDrop 点对点无线（Phase 2）
-- **核心原理**：调用 Apple `Network.framework` 并设置 `NWParameters.tcp.includePeerToPeer = true`。系统自动拉起 AWDL 网卡直连，**完全绕过路由器 AP 隔离**，且不影响手机和 Mac 各自连 Wi-Fi 上网。
+- **核心原理**：调用 Apple `Network.framework` 并设置 `NWParameters.tcp.includePeerToPeer = true`。允许系统使用点对点链路。最终路径由系统选择，AP 隔离下的可用性和延迟需要实测。
 - **iOS 侧（Flutter Swift Plugin）**：
   - `Info.plist` 配置 `NSLocalNetworkUsageDescription` 与 `NSBonjourServices: ["_couchpad._tcp"]`。
   - `NWBrowser` 扫描 `_couchpad._tcp` → `NWConnection` 建立 P2P 连接 → 通过 `MethodChannel` 发二进制帧、`EventChannel` 收二进制帧。
@@ -247,10 +247,8 @@ flowchart TB
 - **关键架构决策（反向角色）**：
   - **手机端做 Peripheral（GATT Server）** 广播自定义 Service UUID（iOS `CBPeripheralManager` / Android `BluetoothGattServer` 均非常成熟）。
   - **电脑端 Rust 用 `btleplug` 做 Central** 扫描并主动连手机（彻底避开 Rust 跨平台做 BLE Peripheral 支持不完善的大坑）。
-- **Characteristic 划分**：
-  - `CHAR_FAST_TX`（`Write Without Response`）：专用于 `MOUSE_MOVE`（5B）与 `MOUSE_SCROLL`（5B），零 ACK 阻塞。
-  - `CHAR_CTRL_TX`（`Write with Response`）：用于 `AUTH_RESPONSE`、`ACTION_TRIGGER`、`MOUSE_BUTTON`。
-  - `CHAR_RX`（`Notify`）：用于 `AUTH_CHALLENGE`、`CONFIG_SYNC`（带简易 2B 分片头重组）、`ACTION_RESULT`。
+- **实际 GATT 传输方向**与手机外设的角色一致。电脑作为中心设备订阅手机的 Notify，接收触控、鉴权响应和快捷键。电脑用 Write Without Response 将挑战、配置和执行结果写入手机。
+- 两个方向按 20 字节分片，连续拼接后使用 Protocol v1 的帧头恢复消息边界。UUID 见[桌面连接说明](../desktop/scripts/README.md)。
 
 ---
 
@@ -465,3 +463,12 @@ stateDiagram-v2
 
 ### Phase 4：体验打磨与打包分发
 - 通道优先级自动切换（USB > AWDL > LAN > BLE）、多主机列表记忆、macOS/Windows 托盘图标与开机自启、Release 二进制构建脚本。
+
+## 10. 当前实现与平台路线边界
+
+当前产品核心聚焦 **macOS 电脑端 + iOS 手机端** 主力体验打磨：
+- **macOS 端**：提供原生菜单栏应用 `CouchPad.app`（内置守护进程、AWDL 桥接、配对二维码内存绘制、辅助功能权限引导、实时会话状态与 `SMAppService` 登录自启），媒体键采用原生 `NSEvent` 系统硬件键注入，文本注入支持任意长度 UTF-16 无损分片，配置热重载支持符号链接追踪。
+- **iOS 端**：默认自动模式按 `USB (usbmuxd) → AWDL 近场无线 (Network.framework includePeerToPeer) → LAN → BLE 备用` 优先级经挑战应答鉴权后无感切换，锁屏唤醒支持 650ms 快速探活重连；支持双模语音输入（自动标点、防丢字与取消）及顶部键盘直输 / 剪贴板一键发送。
+- **未来计划（Roadmap）**：Windows 10/11 与 Android 相关代码作为实验性跨平台预留保留在仓库中，后续独立排期完善成品打包、自动 USB 隧道与原生语音转写。
+
+本地回归运行 `cd mobile && flutter test` 和 `cd desktop && cargo test --locked --workspace`。

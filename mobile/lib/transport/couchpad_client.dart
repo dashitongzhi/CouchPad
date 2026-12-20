@@ -5,13 +5,19 @@ import 'package:flutter/services.dart';
 import '../protocol/frame.dart';
 import '../protocol/models.dart';
 
-enum ConnectionMode { auto, usbOnly, lanOnly }
+enum ConnectionMode { auto, usbOnly, lanOnly, autoBle, bleOnly }
 
-enum ConnectionStatus { disconnected, listening, connecting, authenticating, connected }
+enum ConnectionStatus {
+  disconnected,
+  listening,
+  connecting,
+  authenticating,
+  connected,
+}
 
 class CouchPadClient {
   final void Function(ConnectionStatus status, String channel, String? detail)
-      onStatusChanged;
+  onStatusChanged;
   final void Function(ConfigSyncModel config) onConfigSync;
   final void Function(int rttMs) onRttUpdated;
   final void Function(bool ok, String message) onActionResult;
@@ -26,141 +32,140 @@ class CouchPadClient {
   });
 
   String _host = '';
+  String _hostName = '';
   int _lanPort = 19420;
   int _usbPort = 19421;
   String _token = '';
   ConnectionMode _mode = ConnectionMode.auto;
 
-  static const MethodChannel _awdlMethod =
-      MethodChannel('com.kral.couchpad/awdl');
-  static const EventChannel _awdlEvents =
-      EventChannel('com.kral.couchpad/awdl_events');
-
-  ServerSocket? _usbServer;
-  Socket? _activeSocket;
-  bool _awdlConnected = false;
-  StreamSubscription<dynamic>? _awdlSub;
-  String _activeChannel = '';
-  bool _authenticated = false;
+  int _epoch = 0, _reqSeq = 0;
   bool _disposed = false;
-  bool _running = false;
-  int _reqSeq = 0;
-
-  final FrameStreamDecoder _decoder = FrameStreamDecoder();
-  Timer? _lanReconnectTimer;
-  Timer? _pingTimer;
-  StreamSubscription<Uint8List>? _socketSub;
-
-  bool get isConnected =>
-      _authenticated && (_activeSocket != null || _awdlConnected);
-  String get activeChannel => _activeChannel;
+  final _links = <String, _Link>{};
+  final _native = <String, StreamSubscription<dynamic>>{};
+  final _retry = <String, Timer>{};
+  final _dialing = <String>{};
+  final _clock = Stopwatch()..start();
+  ServerSocket? _usbServer;
+  _Link? _active;
+  Timer? _heartbeat;
+  Timer? _resumeProbe;
+  Future<void> _shutdown = Future.value();
+  bool get isConnected => _active != null;
+  bool get _authenticated => isConnected;
+  String get activeChannel => _active?.name ?? '';
+  bool get _auto =>
+      _mode == ConnectionMode.auto || _mode == ConnectionMode.autoBle;
+  bool get _usb => _auto || _mode == ConnectionMode.usbOnly;
+  bool get _lan =>
+      (_auto || _mode == ConnectionMode.lanOnly) && _host.isNotEmpty;
+  static const _priority = ['BLE', 'LAN', 'AWDL', 'USB'];
+  bool _wanted(String name) =>
+      _priority.indexOf(name) > _priority.indexOf(activeChannel);
+  bool _current(_Link l) => _links[l.name] == l;
+  static MethodChannel _method(String name) =>
+      MethodChannel('com.kral.couchpad/${name.toLowerCase()}');
 
   Future<void> configureAndStart({
     required String host,
+    String hostName = '',
     required int lanPort,
     required int usbPort,
     required String token,
     required ConnectionMode mode,
   }) async {
+    final pending = stop();
+    final epoch = _epoch;
+    await pending;
+    if (epoch != _epoch || _disposed) return;
     _host = host.trim();
+    _hostName = hostName.trim();
+    _token = token.trim();
     _lanPort = lanPort;
     _usbPort = usbPort;
-    _token = token.trim();
     _mode = mode;
-
-    await stop();
-    if (_disposed) return;
-    _running = true;
-
     if (_token.isEmpty) {
-      onStatusChanged(ConnectionStatus.disconnected, '', '请先扫码或填入 Token');
+      onStatusChanged(ConnectionStatus.disconnected, '', '请先扫码配对');
       return;
     }
+    onStatusChanged(ConnectionStatus.listening, '', '正在查找 Mac…');
+    _discover();
+  }
 
-    if (_mode == ConnectionMode.auto || _mode == ConnectionMode.usbOnly) {
-      await _startUsbServer();
+  void _discover() {
+    if (_disposed || _token.isEmpty) return;
+    if (_usb && _wanted('USB')) {
+      if (Platform.isAndroid) {
+        _dial('USB');
+      } else {
+        _listenUsb();
+      }
     }
-    if (_mode == ConnectionMode.auto && Platform.isIOS) {
-      await _startAwdl();
+    if (_lan && _wanted('LAN')) _dial('LAN');
+    if ((_auto || _mode == ConnectionMode.lanOnly) &&
+        Platform.isIOS &&
+        _wanted('AWDL')) {
+      _startNative('AWDL');
     }
-    if ((_mode == ConnectionMode.auto || _mode == ConnectionMode.lanOnly) &&
-        _host.isNotEmpty) {
-      _scheduleLanConnect(Duration.zero);
-    } else if (_mode == ConnectionMode.usbOnly) {
-      onStatusChanged(ConnectionStatus.listening, 'USB', '等待插线连接');
-    } else if (_host.isEmpty) {
-      onStatusChanged(
-        ConnectionStatus.listening,
-        Platform.isIOS ? 'AWDL/USB' : 'USB',
-        '等待 USB 插线或 AWDL 无线发现',
-      );
+    if ((_mode == ConnectionMode.autoBle || _mode == ConnectionMode.bleOnly) &&
+        _wanted('BLE')) {
+      _startNative('BLE');
     }
   }
 
   Future<void> reconnectNow() async {
-    if (!_running || _disposed || _token.isEmpty) return;
-    if (_activeSocket != null && _authenticated) return;
-    if ((_mode == ConnectionMode.auto || _mode == ConnectionMode.usbOnly) &&
-        _usbServer == null) {
-      await _startUsbServer();
-    }
-    if ((_mode == ConnectionMode.auto || _mode == ConnectionMode.lanOnly) &&
-        _host.isNotEmpty) {
-      _scheduleLanConnect(Duration.zero);
-    }
-  }
-
-  Future<void> stop() async {
-    _running = false;
-    _lanReconnectTimer?.cancel();
-    _lanReconnectTimer = null;
-    _pingTimer?.cancel();
-    _pingTimer = null;
-    await _stopAwdl();
-    await _closeActiveSocket();
-    await _usbServer?.close();
-    _usbServer = null;
-  }
-
-  Future<void> _startAwdl() async {
-    if (!Platform.isIOS) return;
-    try {
-      await _awdlSub?.cancel();
-      _awdlSub = _awdlEvents.receiveBroadcastStream().listen((dynamic event) {
-        if (!_running || _disposed || event is! Map) return;
-        final type = event['type'] as String? ?? '';
-        if (type == 'connected') {
-          // Priority: USB > AWDL > LAN
-          if (_activeChannel == 'USB' && _activeSocket != null) return;
-          _closeActiveSocket();
-          _awdlConnected = true;
-          _activeChannel = 'AWDL';
-          _authenticated = false;
-          _decoder.clear();
-          onStatusChanged(ConnectionStatus.authenticating, 'AWDL', '点对点鉴权中');
-        } else if (type == 'data' && _awdlConnected && _activeChannel == 'AWDL') {
-          final bytes = event['bytes'];
-          if (bytes is Uint8List) {
-            _decoder.add(bytes, _handleFrame);
-          }
-        } else if (type == 'disconnected' && _activeChannel == 'AWDL') {
-          _awdlConnected = false;
-          _onSocketClosed('AWDL');
+    if (_disposed || _token.isEmpty) return;
+    final l = _active;
+    if (l != null) {
+      // Fast 650ms wake-up liveness check: if iOS backgrounding froze the socket,
+      // drop it immediately instead of waiting 4-6s for the 2s heartbeat cycle.
+      _resumeProbe?.cancel();
+      final sent = _clock.elapsedMilliseconds;
+      l.pending = sent;
+      _write(l, encodePing(sent));
+      _resumeProbe = Timer(const Duration(milliseconds: 650), () {
+        if (_active == l && l.pending == sent) {
+          _lost(l, '唤醒重连中…', true);
         }
-      }, onError: (_) {});
-      await _awdlMethod.invokeMethod<bool>('start');
-    } catch (_) {}
+      });
+      // Also opportunistically check if a higher-priority channel (e.g. USB) appeared
+      _discover();
+      return;
+    }
+    await configureAndStart(
+      host: _host,
+      hostName: _hostName,
+      lanPort: _lanPort,
+      usbPort: _usbPort,
+      token: _token,
+      mode: _mode,
+    );
   }
 
-  Future<void> _stopAwdl() async {
-    _awdlConnected = false;
-    await _awdlSub?.cancel();
-    _awdlSub = null;
-    if (Platform.isIOS) {
-      try {
-        await _awdlMethod.invokeMethod<bool>('stop');
-      } catch (_) {}
+  Future<void> stop() {
+    _epoch++;
+    _token = '';
+    _heartbeat?.cancel();
+    _resumeProbe?.cancel();
+    for (final timer in _retry.values) {
+      timer.cancel();
     }
+    _retry.clear();
+    _dialing.clear();
+    // Socket.destroy can synchronously deliver onDone.
+    final closing = _links.values.toList();
+    _links.clear();
+    _active = null;
+    for (final l in closing) {
+      l.close();
+    }
+    final server = _usbServer;
+    _usbServer = null;
+    final native = _native.keys.toList();
+    return _shutdown = Future.wait<void>([
+      _shutdown,
+      if (server != null) server.close().then((_) {}),
+      for (final name in native) _stopNative(name),
+    ]).then((_) {});
   }
 
   Future<void> dispose() async {
@@ -168,212 +173,321 @@ class CouchPadClient {
     await stop();
   }
 
-  Future<void> _startUsbServer() async {
-    try {
-      await _usbServer?.close();
-      _usbServer = await ServerSocket.bind(
-        InternetAddress.loopbackIPv4,
-        _usbPort,
-        shared: true,
-      );
-      _usbServer!.listen(
-        (socket) {
-          if (!_running || _disposed) {
-            socket.destroy();
-            return;
-          }
-          // USB (<1ms) takes priority over LAN when plugged in
-          _attachSocket(socket, 'USB');
-        },
-        onError: (_) {},
-      );
-    } catch (e) {
-      onStatusChanged(ConnectionStatus.disconnected, 'USB', 'USB 监听失败: $e');
-    }
-  }
-
-  void _scheduleLanConnect(Duration delay) {
-    _lanReconnectTimer?.cancel();
-    if (!_running || _disposed || _host.isEmpty) return;
-    if (_mode == ConnectionMode.usbOnly) return;
-
-    _lanReconnectTimer = Timer(delay, () async {
-      if (!_running || _disposed) return;
-      if (_activeSocket != null && _activeChannel == 'USB') {
-        // USB is active; skip LAN reconnect
-        return;
-      }
-      if (_activeSocket != null && _authenticated) return;
-
-      onStatusChanged(ConnectionStatus.connecting, 'LAN', '$_host:$_lanPort');
-      try {
-        final socket = await Socket.connect(
-          _host,
-          _lanPort,
-          timeout: const Duration(seconds: 3),
-        );
-        if (!_running || _disposed || (_activeSocket != null && _activeChannel == 'USB')) {
-          socket.destroy();
-          return;
-        }
-        await _attachSocket(socket, 'LAN');
-      } catch (_) {
-        if (!_running || _disposed) return;
-        if (_activeSocket == null) {
-          onStatusChanged(
-            _usbServer != null
-                ? ConnectionStatus.listening
-                : ConnectionStatus.disconnected,
-            _usbServer != null ? 'USB' : 'LAN',
-            _usbServer != null ? 'LAN 未连通 · 等待 USB 插线' : '正在重试 $_host:$_lanPort',
-          );
-          _scheduleLanConnect(const Duration(seconds: 2));
-        }
-      }
+  void _later(String name, [int ms = 1400]) {
+    _retry.remove(name)?.cancel();
+    _retry[name] = Timer(Duration(milliseconds: ms), () {
+      _retry.remove(name);
+      _discover();
     });
   }
 
-  Future<void> _attachSocket(Socket socket, String channel) async {
-    await _closeActiveSocket();
+  Future<void> _listenUsb() async {
+    if (_usbServer != null ||
+        _retry.containsKey('USB') ||
+        !_dialing.add('USB')) {
+      return;
+    }
+    final epoch = _epoch;
     try {
-      socket.setOption(SocketOption.tcpNoDelay, true);
+      final server = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        _usbPort,
+      );
+      if (epoch != _epoch) {
+        await server.close();
+        return;
+      }
+      _usbServer = server;
+      server.listen(
+        (socket) {
+          if (epoch != _epoch || _links.containsKey('USB')) {
+            socket.destroy();
+            return;
+          }
+          _attach('USB', socket);
+        },
+        onError: (_) {
+          if (epoch == _epoch) {
+            server.close();
+            _usbServer = null;
+            _later('USB');
+          }
+        },
+      );
+      if (!isConnected && _mode == ConnectionMode.usbOnly) {
+        onStatusChanged(ConnectionStatus.listening, 'USB', '等待插线连接');
+      }
+    } catch (_) {
+      if (epoch == _epoch) {
+        _later('USB');
+        if (!isConnected) {
+          onStatusChanged(
+            ConnectionStatus.disconnected,
+            'USB',
+            'USB 端口不可用，正在重试',
+          );
+        }
+      }
+    } finally {
+      if (epoch == _epoch) _dialing.remove('USB');
+    }
+  }
+
+  Future<void> _dial(String name) async {
+    if (_retry.containsKey(name) ||
+        _links.containsKey(name) ||
+        !_dialing.add(name)) {
+      return;
+    }
+    final epoch = _epoch;
+    final usb = name == 'USB';
+    if (!isConnected && (!usb || !_auto)) {
+      onStatusChanged(ConnectionStatus.connecting, name, '正在连接 $name');
+    }
+    try {
+      final socket = await Socket.connect(
+        usb ? '127.0.0.1' : _host,
+        usb ? _usbPort : _lanPort,
+        timeout: const Duration(milliseconds: 1800),
+      );
+      if (epoch != _epoch || !_wanted(name)) {
+        socket.destroy();
+        return;
+      }
+      _attach(name, socket);
+    } catch (_) {
+      if (epoch == _epoch && _wanted(name)) {
+        if (!isConnected && (!usb || !_auto)) {
+          onStatusChanged(
+            ConnectionStatus.listening,
+            name,
+            usb ? '等待 adb reverse' : '局域网未连通，正在重试',
+          );
+        }
+        _later(name);
+      }
+    } finally {
+      if (epoch == _epoch) _dialing.remove(name);
+    }
+  }
+
+  Future<void> _stopNative(String name) async {
+    final sub = _native.remove(name);
+    try {
+      await _method(name).invokeMethod<bool>('stop');
     } catch (_) {}
+    try {
+      await sub?.cancel();
+    } on PlatformException {
+      /* Already detached. */
+    }
+  }
 
-    _activeSocket = socket;
-    _activeChannel = channel;
-    _authenticated = false;
-    _decoder.clear();
+  Future<void> _startNative(String name) async {
+    if (_native.containsKey(name) ||
+        _retry.containsKey(name) ||
+        _dialing.contains(name)) {
+      return;
+    }
+    final epoch = _epoch;
+    void error(String message) {
+      if (epoch != _epoch) return;
+      if (!isConnected) {
+        onStatusChanged(ConnectionStatus.listening, name, message);
+      }
+      final l = _links[name];
+      if (l != null) _lost(l);
+    }
 
-    onStatusChanged(ConnectionStatus.authenticating, channel, '鉴权中');
+    _native[name] =
+        EventChannel(
+          'com.kral.couchpad/${name.toLowerCase()}_events',
+        ).receiveBroadcastStream().listen((event) {
+          if (epoch != _epoch || event is! Map) return;
+          final l = _links[name];
+          switch (event['type']) {
+            case 'connected':
+              if (l == null && _wanted(name)) _attach(name, null);
+            case 'disconnected':
+              if (l != null) _lost(l);
+            case 'data':
+              if (l != null && event['bytes'] is Uint8List) {
+                _receive(l, event['bytes']);
+              }
+            case 'error':
+              error(event['message']?.toString() ?? '$name 不可用');
+          }
+        }, onError: (_) => error('$name 不可用'));
+    try {
+      final arg = name == 'AWDL' && _hostName.isNotEmpty ? _hostName : null;
+      if (await _method(name).invokeMethod<bool>('start', arg) == false) {
+        error('$name 未启动，请检查权限');
+      }
+    } catch (_) {
+      error('$name 不可用');
+    }
+  }
 
-    _socketSub = socket.listen(
-      (Uint8List data) {
-        _decoder.add(data, _handleFrame);
-      },
-      onError: (_) => _onSocketClosed(channel),
-      onDone: () => _onSocketClosed(channel),
+  void _attach(String name, Socket? socket) {
+    final l = _links[name] = _Link(name, socket);
+    if (!isConnected) {
+      onStatusChanged(ConnectionStatus.authenticating, name, '正在验证 $name');
+    }
+    l.timeout = Timer(const Duration(seconds: 5), () => _lost(l));
+    try {
+      socket?.setOption(SocketOption.tcpNoDelay, true);
+    } on SocketException {
+      _lost(l);
+      return;
+    }
+    socket?.listen(
+      (data) => _receive(l, data),
+      onError: (_) => _lost(l),
+      onDone: () => _lost(l),
       cancelOnError: true,
     );
   }
 
-  void _handleFrame(RawFrame frame) {
-    switch (frame.msgType) {
-      case MsgType.authChallenge:
-        try {
+  void _receive(_Link l, Uint8List data) {
+    if (!_current(l)) return;
+    try {
+      l.decoder.add(data, (frame) {
+        if (!_current(l)) return;
+        if (l != _active) {
           final json = frame.decodeJson();
-          final nonce = json['nonce'] as String? ?? '';
-          final hostName = (json['host'] as String? ?? '').trim();
-          final osName = (json['os'] as String? ?? 'macos').trim();
-          if (hostName.isNotEmpty) {
-            onHostIdentified?.call(hostName, osName);
-          }
-          final hmacHex = computeHmacHex(_token, nonce);
-          _sendRaw(encodeJsonFrame(MsgType.authResponse, {
-            'hmac': hmacHex,
-            'client': Platform.isIOS ? 'iPhone' : 'Android',
-          }));
-        } catch (_) {}
-        break;
-
-      case MsgType.authResult:
-        try {
-          final json = frame.decodeJson();
-          final ok = json['ok'] as bool? ?? false;
-          if (ok) {
-            _authenticated = true;
-            onStatusChanged(ConnectionStatus.connected, _activeChannel, '已连接');
-            _startPingLoop();
+          if (frame.msgType == MsgType.authChallenge && l.host == null) {
+            final nonce = json['nonce'] as String;
+            if (nonce.isEmpty) throw const FormatException();
+            l.host = json['host'] as String? ?? '';
+            l.os = json['os'] as String? ?? 'macos';
+            _write(
+              l,
+              encodeJsonFrame(MsgType.authResponse, {
+                'hmac': computeHmacHex(_token, nonce),
+                'client': Platform.isIOS ? 'iPhone' : 'Android',
+              }),
+            );
+          } else if (frame.msgType == MsgType.authResult &&
+              l.host != null &&
+              json['ok'] == true) {
+            _promote(l);
           } else {
-            final err = json['error'] as String? ?? '鉴权失败';
-            onStatusChanged(ConnectionStatus.disconnected, _activeChannel, 'Token 无效 ($err)');
-            _closeActiveSocket();
+            _lost(l, '配对失败，请核对电脑或重新扫码');
           }
-        } catch (_) {}
-        break;
-
-      case MsgType.configSync:
-        try {
-          final model = ConfigSyncModel.fromJson(frame.decodeJson());
-          onConfigSync(model);
-        } catch (_) {}
-        break;
-
-      case MsgType.ping:
-        _sendRaw(encodePong(frame.decodeUint64Le()));
-        break;
-
-      case MsgType.pong:
-        final sentMs = frame.decodeUint64Le();
-        final rtt = (DateTime.now().millisecondsSinceEpoch - sentMs).clamp(0, 9999);
-        onRttUpdated(rtt);
-        break;
-
-      case MsgType.actionResult:
-        try {
-          final json = frame.decodeJson();
-          final ok = json['ok'] as bool? ?? false;
-          final msg = json['message'] as String? ?? '';
-          onActionResult(ok, msg);
-        } catch (_) {}
-        break;
+          return;
+        }
+        if (l == _active) {
+          _resumeProbe?.cancel();
+        }
+        switch (frame.msgType) {
+          case MsgType.configSync:
+            onConfigSync(ConfigSyncModel.fromJson(frame.decodeJson()));
+          case MsgType.ping:
+            _write(l, encodePong(frame.decodeUint64Le()));
+          case MsgType.pong:
+            final sent = frame.decodeUint64Le();
+            if (sent == l.pending) {
+              l.pending = null;
+              onRttUpdated((_clock.elapsedMilliseconds - sent).clamp(0, 9999));
+            }
+          case MsgType.actionResult:
+            final json = frame.decodeJson();
+            onActionResult(
+              json['ok'] == true,
+              json['message'] as String? ?? '',
+            );
+        }
+      });
+    } catch (_) {
+      _lost(l, '连接数据异常，正在重试');
     }
   }
 
-  void _startPingLoop() {
-    _pingTimer?.cancel();
-    _pingTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (_authenticated && _activeSocket != null) {
-        _sendRaw(encodePing(DateTime.now().millisecondsSinceEpoch));
-      }
-    });
-    // Trigger an immediate initial ping for instant RTT display
-    _sendRaw(encodePing(DateTime.now().millisecondsSinceEpoch));
+  void _promote(_Link l) {
+    if (!_wanted(l.name)) {
+      _lost(l);
+      return;
+    }
+    l.timeout?.cancel();
+    _active = l;
+    for (final other in _links.values.toList()) {
+      if (other != l && !_wanted(other.name)) _discard(other);
+    }
+    for (final name in _native.keys.toList()) {
+      if (name != l.name && !_wanted(name)) _pauseNative(name);
+    }
+    if (l.host!.isNotEmpty) onHostIdentified?.call(l.host!, l.os);
+    onStatusChanged(ConnectionStatus.connected, l.name, '已连接');
+    _heartbeat?.cancel();
+    _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) => _ping(l));
+    _ping(l);
   }
 
-  Future<void> _closeActiveSocket() async {
-    _pingTimer?.cancel();
-    _pingTimer = null;
-    _authenticated = false;
-    await _socketSub?.cancel();
-    _socketSub = null;
+  void _ping(_Link l) {
+    if (l != _active) return;
+    final now = _clock.elapsedMilliseconds;
+    if (l.pending != null) {
+      if (now - l.pending! >= 4000) _lost(l);
+      return;
+    }
+    l.pending = now;
+    _write(l, encodePing(now));
+  }
+
+  Future<void> _pauseNative(String name) async {
+    final epoch = _epoch;
+    if (!_dialing.add(name)) return;
+    await _stopNative(name);
+    if (epoch == _epoch) {
+      _dialing.remove(name);
+      if (_wanted(name)) _later(name, 600);
+    }
+  }
+
+  void _discard(_Link l) {
+    _links.remove(l.name);
+    l.close();
+    if (l.socket == null) _pauseNative(l.name);
+  }
+
+  void _lost(_Link l, [String? reason, bool fastRetry = false]) {
+    if (!_current(l)) return;
+    if (l == _active) {
+      _heartbeat?.cancel();
+      _resumeProbe?.cancel();
+      _active = null;
+    }
+    _discard(l);
+    if (!isConnected) {
+      onStatusChanged(
+        ConnectionStatus.listening,
+        l.name,
+        reason ?? '连接已断开，正在重连',
+      );
+    }
+    if (l.name == 'LAN' || (l.name == 'USB' && Platform.isAndroid)) {
+      final delayMs = fastRetry ? 80 : (reason == null ? 300 : 3000);
+      _later(l.name, delayMs);
+    }
+    _discover();
+  }
+
+  Future<void> _write(_Link l, Uint8List bytes) async {
     try {
-      _activeSocket?.destroy();
-    } catch (_) {}
-    _activeSocket = null;
-  }
-
-  void _onSocketClosed(String closedChannel) {
-    if (_activeChannel != closedChannel) return;
-    _pingTimer?.cancel();
-    _pingTimer = null;
-    _authenticated = false;
-    _activeSocket = null;
-    _socketSub = null;
-
-    if (!_running || _disposed) return;
-
-    onStatusChanged(
-      _usbServer != null ? ConnectionStatus.listening : ConnectionStatus.disconnected,
-      _usbServer != null ? 'USB' : closedChannel,
-      '连接已断开，重连中…',
-    );
-
-    if ((_mode == ConnectionMode.auto || _mode == ConnectionMode.lanOnly) &&
-        _host.isNotEmpty) {
-      _scheduleLanConnect(const Duration(milliseconds: 1200));
+      if (l.socket != null) {
+        l.socket!.add(bytes);
+      } else if (await _method(l.name).invokeMethod<bool>('send', bytes) ==
+          false) {
+        _lost(l);
+      }
+    } catch (_) {
+      _lost(l);
     }
   }
 
   void _sendRaw(Uint8List bytes) {
-    if (_awdlConnected && _activeChannel == 'AWDL') {
-      _awdlMethod.invokeMethod<bool>('send', bytes);
-      return;
-    }
-    final sock = _activeSocket;
-    if (sock == null) return;
-    try {
-      sock.add(bytes);
-    } catch (_) {}
+    final l = _active;
+    if (l != null) _write(l, bytes);
   }
 
   void sendMouseMove(int dx, int dy) {
@@ -394,14 +508,31 @@ class CouchPadClient {
   void triggerAction(String actionId) {
     if (!_authenticated) return;
     _reqSeq += 1;
-    _sendRaw(encodeJsonFrame(MsgType.actionTrigger, {
-      'id': actionId,
-      'req_id': _reqSeq,
-    }));
+    _sendRaw(
+      encodeJsonFrame(MsgType.actionTrigger, {
+        'id': actionId,
+        'req_id': _reqSeq,
+      }),
+    );
   }
 
   void sendText(String text) {
     if (!_authenticated || text.isEmpty) return;
     _sendRaw(encodeJsonFrame(MsgType.keyText, {'text': text}));
+  }
+}
+
+class _Link {
+  final String name;
+  final Socket? socket;
+  final decoder = FrameStreamDecoder();
+  Timer? timeout;
+  String? host;
+  String os = '';
+  int? pending;
+  _Link(this.name, this.socket);
+  void close() {
+    timeout?.cancel();
+    socket?.destroy();
   }
 }

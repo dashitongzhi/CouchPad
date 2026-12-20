@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart' as lc;
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -68,6 +69,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => ConnectSheet(controller: widget.controller),
+    );
+  }
+
+  void _openTextInputSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _QuickTextSheet(controller: widget.controller),
     );
   }
 
@@ -165,36 +175,46 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                 children: [
                   CouchStatusBar(
                     controller: widget.controller,
+                    editMode: _editMode,
                     onOpenSettings: _openSettings,
                     onOpenEditor: _toggleEditMode,
+                    onOpenTextInput: _openTextInputSheet,
                   ),
                   if (widget.controller.isPhoneVoiceRecording)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 2),
-                      child: GestureDetector(
-                        onTap: () => widget.controller.triggerAction('voice_input'),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: CouchColors.orange.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: CouchColors.orange.withValues(alpha: 0.7),
-                            ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CouchColors.orange.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: CouchColors.orange.withValues(alpha: 0.7),
                           ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: CouchColors.orange,
-                                  shape: BoxShape.circle,
-                                ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: CouchColors.orange,
+                                shape: BoxShape.circle,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  widget.controller.triggerAction(
+                                    'voice_input',
+                                  );
+                                },
                                 child: Text(
                                   widget.controller.phoneVoicePreview.isEmpty
                                       ? '正在用 iPhone 麦克风聆听…'
@@ -208,17 +228,56 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '点击发送',
-                                style: TextStyle(
-                                  color: CouchColors.orange,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+                            ),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                widget.controller.cancelPhoneMicVoice();
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  '取消',
+                                  style: TextStyle(
+                                    color: CouchColors.textSecondary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                widget.controller.triggerAction('voice_input');
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: CouchColors.orange,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  '发送',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -315,6 +374,147 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             },
           ),
         ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickTextSheet extends StatefulWidget {
+  final CouchPadController controller;
+
+  const _QuickTextSheet({required this.controller});
+
+  @override
+  State<_QuickTextSheet> createState() => _QuickTextSheetState();
+}
+
+class _QuickTextSheetState extends State<_QuickTextSheet> {
+  final TextEditingController _textCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit({required bool withReturn}) {
+    final text = _textCtrl.text;
+    if (text.isEmpty && !withReturn) return;
+    HapticFeedback.lightImpact();
+    widget.controller.sendText(text, submitReturn: withReturn);
+    _textCtrl.clear();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Container(
+      decoration: BoxDecoration(
+        color: CouchColors.bgPanel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: CouchColors.borderStrong)),
+      ),
+      padding: EdgeInsets.fromLTRB(18, 12, 18, 18 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: CouchColors.borderStrong,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(
+                lc.LucideIcons.keyboard,
+                size: 15,
+                color: CouchColors.textPrimary,
+              ),
+              const SizedBox(width: 7),
+              Text(
+                '直接输入到 Mac 光标处',
+                style: TextStyle(
+                  color: CouchColors.textPrimary,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () async {
+                  HapticFeedback.selectionClick();
+                  await widget.controller.sendClipboardToMac();
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: CouchColors.toolbarChipBg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: CouchColors.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        lc.LucideIcons.clipboard,
+                        size: 12.5,
+                        color: CouchColors.appleBlue,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '粘贴剪贴板',
+                        style: TextStyle(
+                          color: CouchColors.appleBlue,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ShadInput(
+            controller: _textCtrl,
+            autofocus: true,
+            minLines: 1,
+            maxLines: 3,
+            placeholder: const Text('输入中英文、网址或代码片段…'),
+            onSubmitted: (_) => _submit(withReturn: true),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: ShadButton.secondary(
+                  onPressed: () => _submit(withReturn: false),
+                  child: const Text('仅发送文字'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ShadButton(
+                  onPressed: () => _submit(withReturn: true),
+                  child: const Text('发送并回车 ⏎'),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

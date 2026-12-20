@@ -13,10 +13,12 @@ import 'theme.dart';
 enum VoiceInputSource { macMic, phoneMic }
 
 class CouchPadController extends ChangeNotifier {
-  static const MethodChannel _speechMethod =
-      MethodChannel('com.kral.couchpad/speech');
-  static const EventChannel _speechEvents =
-      EventChannel('com.kral.couchpad/speech_events');
+  static const MethodChannel _speechMethod = MethodChannel(
+    'com.kral.couchpad/speech',
+  );
+  static const EventChannel _speechEvents = EventChannel(
+    'com.kral.couchpad/speech_events',
+  );
 
   static const _kHost = 'cp_host';
   static const _kLanPort = 'cp_lan_port';
@@ -31,7 +33,9 @@ class CouchPadController extends ChangeNotifier {
   static const _kFinish = 'cp_finish_v1';
   static const _kVoiceSource = 'cp_voice_source_v1';
   static const _kMacAudioInput = 'cp_mac_audio_input_v1';
-  static const _kDeckTiles = 'cp_deck_tiles_v1';
+  static const _kDeckTiles = 'cp_deck_tiles_v4';
+  static const _kDeckPreset = 'cp_deck_preset_v1';
+  static const _kDeckTab = 'cp_selected_tab_v1';
   static const _kSavedDevices = 'cp_saved_devices_v1';
 
   late final CouchPadClient _client;
@@ -46,10 +50,15 @@ class CouchPadController extends ChangeNotifier {
 
   double sensitivity = 1.4;
   bool naturalScroll = true;
-  double deckSplitRatio = 0.54; // 0.30..0.72 draggable split between keyboard & trackpad
+  bool _hasCustomSensitivity = false;
+  bool _hasCustomNaturalScroll = false;
+  int _lastConfigVersion = 0;
+  double deckSplitRatio =
+      0.54; // 0.30..0.72 draggable split between keyboard & trackpad
   CouchFinish finish = CouchFinish.spaceBlack;
   VoiceInputSource voiceSource = VoiceInputSource.macMic;
-  String selectedMacAudioInput = 'system'; // 'system' or exact CoreAudio device name
+  String selectedMacAudioInput =
+      'system'; // 'system' or exact CoreAudio device name
   List<String> macAudioInputs = const [];
   bool isPhoneVoiceRecording = false;
   String phoneVoicePreview = '';
@@ -62,6 +71,8 @@ class CouchPadController extends ChangeNotifier {
 
   List<ActionGroupModel> groups = const [];
   List<DeckTile> deckTiles = const [];
+  DeckPreset activePreset = DeckPreset.daily;
+  int selectedDeckTab = 0;
   List<PairingInfo> savedDevices = const [];
 
   String? lastToastMessage;
@@ -71,6 +82,7 @@ class CouchPadController extends ChangeNotifier {
   CouchPadController() {
     _client = CouchPadClient(
       onStatusChanged: (s, ch, detail) {
+        if (activeChannel != ch) rttMs = null;
         status = s;
         activeChannel = ch;
         statusDetail = detail ?? '';
@@ -82,9 +94,31 @@ class CouchPadController extends ChangeNotifier {
       onConfigSync: (cfg) {
         groups = cfg.groups;
         macAudioInputs = cfg.audioInputs;
+        final isLiveUpdate =
+            _lastConfigVersion > 0 && cfg.version > _lastConfigVersion;
+        _lastConfigVersion = cfg.version;
+        if (isLiveUpdate || !_hasCustomSensitivity) {
+          sensitivity = cfg.defaultSensitivity.clamp(0.5, 3.0);
+          if (isLiveUpdate) {
+            _hasCustomSensitivity = false;
+            SharedPreferences.getInstance().then(
+              (p) => p.remove(_kSensitivity),
+            );
+          }
+        }
+        if (isLiveUpdate || !_hasCustomNaturalScroll) {
+          naturalScroll = cfg.naturalScroll;
+          if (isLiveUpdate) {
+            _hasCustomNaturalScroll = false;
+            SharedPreferences.getInstance().then(
+              (p) => p.remove(_kNaturalScroll),
+            );
+          }
+        }
         deckTiles = BentoGridEngine.reconcile(
           deckTiles,
           allActions.map((a) => a.id).toList(growable: false),
+          preset: activePreset,
         );
         notifyListeners();
       },
@@ -117,8 +151,9 @@ class CouchPadController extends ChangeNotifier {
   List<ActionItemModel> get allActions =>
       groups.expand((g) => g.items).toList(growable: false);
 
-  Map<String, ActionItemModel> get actionById =>
-      {for (final a in allActions) a.id: a};
+  Map<String, ActionItemModel> get actionById => {
+    for (final a in allActions) a.id: a,
+  };
 
   Future<void> updateDeckTiles(List<DeckTile> nextTiles) async {
     deckTiles = List<DeckTile>.unmodifiable(nextTiles);
@@ -146,17 +181,65 @@ class CouchPadController extends ChangeNotifier {
   }
 
   Future<void> removeTileFromDeck(String actionId) async {
-    final next =
-        deckTiles.where((t) => t.actionId != actionId).toList(growable: false);
+    final next = deckTiles
+        .where((t) => t.actionId != actionId)
+        .toList(growable: false);
+    await updateDeckTiles(next);
+  }
+
+  Future<void> applyPreset(DeckPreset preset) async {
+    activePreset = preset;
+    final next = BentoGridEngine.buildPresetLayout(
+      preset,
+      allActions.map((a) => a.id).toList(growable: false),
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kDeckPreset, preset.name);
+    await updateDeckTiles(next);
+    _emitToast('已切换「${preset.label}」标准模板');
+  }
+
+  /// Replace a single key slot in the standard template (smartly swaps if `newActionId` is already placed).
+  Future<void> replaceDeckTileAction(
+    String oldActionId,
+    String newActionId,
+  ) async {
+    if (oldActionId == newActionId) return;
+    final oldIdx = deckTiles.indexWhere((t) => t.actionId == oldActionId);
+    if (oldIdx < 0) return;
+    final existingIdx = deckTiles.indexWhere((t) => t.actionId == newActionId);
+    final next = List<DeckTile>.from(deckTiles);
+    final targetTile = next[oldIdx];
+    if (existingIdx >= 0) {
+      final otherTile = next[existingIdx];
+      next[oldIdx] = DeckTile(
+        actionId: newActionId,
+        x: targetTile.x,
+        y: targetTile.y,
+        w: targetTile.w,
+        h: targetTile.h,
+      );
+      next[existingIdx] = DeckTile(
+        actionId: oldActionId,
+        x: otherTile.x,
+        y: otherTile.y,
+        w: otherTile.w,
+        h: otherTile.h,
+      );
+    } else {
+      next[oldIdx] = DeckTile(
+        actionId: newActionId,
+        x: targetTile.x,
+        y: targetTile.y,
+        w: targetTile.w,
+        h: targetTile.h,
+      );
+    }
     await updateDeckTiles(next);
   }
 
   Future<void> resetDeckToDefault() async {
-    final def = BentoGridEngine.buildDefaultLayout(
-      allActions.map((a) => a.id).toList(growable: false),
-    );
-    await updateDeckTiles(def);
-    _emitToast('已恢复默认 4×3 布局');
+    await applyPreset(DeckPreset.daily);
   }
 
   Future<void> init() async {
@@ -170,18 +253,23 @@ class CouchPadController extends ChangeNotifier {
     final modeIdx = prefs.getInt(_kMode) ?? 0;
     mode = ConnectionMode
         .values[modeIdx.clamp(0, ConnectionMode.values.length - 1)];
+    _hasCustomSensitivity = prefs.containsKey(_kSensitivity);
+    _hasCustomNaturalScroll = prefs.containsKey(_kNaturalScroll);
     sensitivity = prefs.getDouble(_kSensitivity) ?? 1.4;
     naturalScroll = prefs.getBool(_kNaturalScroll) ?? true;
-    deckSplitRatio =
-        (prefs.getDouble(_kDeckSplitRatio) ?? 0.54).clamp(0.30, 0.72);
+    deckSplitRatio = (prefs.getDouble(_kDeckSplitRatio) ?? 0.54).clamp(
+      0.30,
+      0.72,
+    );
     final finishName = prefs.getString(_kFinish) ?? 'spaceBlack';
     finish = finishName == 'silver'
         ? CouchFinish.silver
         : CouchFinish.spaceBlack;
     CouchColors.applyFinish(finish);
     final vs = prefs.getString(_kVoiceSource) ?? 'macMic';
-    voiceSource =
-        vs == 'phoneMic' ? VoiceInputSource.phoneMic : VoiceInputSource.macMic;
+    voiceSource = vs == 'phoneMic'
+        ? VoiceInputSource.phoneMic
+        : VoiceInputSource.macMic;
     selectedMacAudioInput = prefs.getString(_kMacAudioInput) ?? 'system';
 
     if (Platform.isIOS) {
@@ -192,11 +280,31 @@ class CouchPadController extends ChangeNotifier {
           phoneVoicePreview = ev['text'] as String? ?? '';
           notifyListeners();
         } else if (type == 'stopped') {
+          final wasRecording = isPhoneVoiceRecording;
+          final cancelled = ev['cancelled'] == true;
+          final finalText =
+              ((ev['text'] as String?) ?? phoneVoicePreview).trim();
           isPhoneVoiceRecording = false;
           phoneVoicePreview = '';
           notifyListeners();
+          // Preserve spoken text when iOS finishes an utterance automatically
+          if (wasRecording && !cancelled && finalText.isNotEmpty) {
+            _client.sendText(finalText);
+            _emitToast('已发送：$finalText');
+          }
         }
       }, onError: (_) {});
+    }
+
+    selectedDeckTab = (prefs.getInt(_kDeckTab) ?? 0).clamp(0, 16);
+    final presetName = prefs.getString(_kDeckPreset);
+    if (presetName != null) {
+      for (final p in DeckPreset.values) {
+        if (p.name == presetName) {
+          activePreset = p;
+          break;
+        }
+      }
     }
 
     final rawTiles = prefs.getString(_kDeckTiles);
@@ -222,21 +330,11 @@ class CouchPadController extends ChangeNotifier {
       } catch (_) {}
     }
 
-    // Auto-pick last saved device if current token is empty
-    if (token.isEmpty && savedDevices.isNotEmpty) {
-      final first = savedDevices.first;
-      host = first.host;
-      lanPort = first.port;
-      usbPort = first.usbPort;
-      token = first.token;
-      if (first.name.isNotEmpty) hostName = first.name;
-      targetOs = first.os;
-    }
-
     notifyListeners();
 
     await _client.configureAndStart(
       host: host,
+      hostName: hostName,
       lanPort: lanPort,
       usbPort: usbPort,
       token: token,
@@ -282,9 +380,25 @@ class CouchPadController extends ChangeNotifier {
   }
 
   Future<void> removeSavedDevice(String targetToken) async {
-    savedDevices =
-        savedDevices.where((d) => d.token != targetToken).toList(growable: false);
+    savedDevices = savedDevices
+        .where((d) => d.token != targetToken)
+        .toList(growable: false);
     final prefs = await SharedPreferences.getInstance();
+    if (token == targetToken) {
+      await _client.stop();
+      token = '';
+      host = '';
+      hostName = '';
+      status = ConnectionStatus.disconnected;
+      statusDetail = '请先扫码配对';
+      activeChannel = '';
+      rttMs = null;
+      groups = const [];
+      macAudioInputs = const [];
+      for (final key in [_kHost, _kHostName, _kToken]) {
+        await prefs.remove(key);
+      }
+    }
     await prefs.setString(
       _kSavedDevices,
       jsonEncode(savedDevices.map((e) => e.toJson()).toList()),
@@ -328,6 +442,13 @@ class CouchPadController extends ChangeNotifier {
     if (customName != null && customName.trim().isNotEmpty) {
       hostName = customName.trim();
     }
+    if (this.token != token.trim()) {
+      groups = const [];
+      macAudioInputs = const [];
+      status = ConnectionStatus.connecting;
+      rttMs = null;
+      await _client.stop();
+    }
     this.host = host.trim();
     this.lanPort = lanPort;
     this.usbPort = usbPort;
@@ -345,6 +466,7 @@ class CouchPadController extends ChangeNotifier {
 
     await _client.configureAndStart(
       host: this.host,
+      hostName: hostName,
       lanPort: this.lanPort,
       usbPort: this.usbPort,
       token: this.token,
@@ -358,10 +480,12 @@ class CouchPadController extends ChangeNotifier {
   }) async {
     final prefs = await SharedPreferences.getInstance();
     if (sensitivity != null) {
+      _hasCustomSensitivity = true;
       this.sensitivity = sensitivity;
       await prefs.setDouble(_kSensitivity, sensitivity);
     }
     if (naturalScroll != null) {
+      _hasCustomNaturalScroll = true;
       this.naturalScroll = naturalScroll;
       await prefs.setBool(_kNaturalScroll, naturalScroll);
     }
@@ -378,6 +502,14 @@ class CouchPadController extends ChangeNotifier {
       _kFinish,
       next == CouchFinish.silver ? 'silver' : 'spaceBlack',
     );
+  }
+
+  Future<void> setSelectedDeckTab(int index) async {
+    final next = index.clamp(0, 16);
+    if (selectedDeckTab == next) return;
+    selectedDeckTab = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kDeckTab, next);
   }
 
   Future<void> saveDeckSplitRatio(double ratio) async {
@@ -431,17 +563,20 @@ class CouchPadController extends ChangeNotifier {
       return;
     }
     if (isPhoneVoiceRecording) {
-      final text = await _speechMethod.invokeMethod<String>('stop') ?? '';
       isPhoneVoiceRecording = false;
+      final previewFallback = phoneVoicePreview;
       phoneVoicePreview = '';
       notifyListeners();
-      final trimmed = text.trim();
-      if (trimmed.isNotEmpty) {
+      final text = await _speechMethod.invokeMethod<String>('stop') ?? '';
+      final trimmed =
+          (text.trim().isNotEmpty ? text : previewFallback).trim();
+      if (trimmed.isNotEmpty && trimmed != '正在聆听…再点一次发送') {
         _client.sendText(trimmed);
         _emitToast('已发送：$trimmed');
       }
     } else {
-      final ok = await _speechMethod.invokeMethod<bool>('start', 'zh-CN') ?? false;
+      final ok =
+          await _speechMethod.invokeMethod<bool>('start', 'zh-CN') ?? false;
       if (ok) {
         isPhoneVoiceRecording = true;
         phoneVoicePreview = '正在聆听…再点一次发送';
@@ -459,7 +594,8 @@ class CouchPadController extends ChangeNotifier {
         return;
       }
       // Mac mic mode: ensure selected CoreAudio input device is active, then trigger IME-aware voice key
-      if (selectedMacAudioInput.isNotEmpty && selectedMacAudioInput != 'system') {
+      if (selectedMacAudioInput.isNotEmpty &&
+          selectedMacAudioInput != 'system') {
         _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
       }
       _client.triggerAction(id);
@@ -467,7 +603,46 @@ class CouchPadController extends ChangeNotifier {
     }
     _client.triggerAction(id);
   }
-  void sendText(String text) => _client.sendText(text);
+
+  Future<void> cancelPhoneMicVoice() async {
+    if (!isPhoneVoiceRecording) return;
+    isPhoneVoiceRecording = false;
+    phoneVoicePreview = '';
+    notifyListeners();
+    if (Platform.isIOS) {
+      try {
+        await _speechMethod.invokeMethod<String>('cancel');
+      } catch (_) {}
+    }
+    _emitToast('已取消语音输入');
+  }
+
+  Future<void> sendClipboardToMac() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.isEmpty) {
+      _emitToast('iPhone 剪贴板为空', isError: true);
+      return;
+    }
+    if (!isConnected) {
+      _emitToast('尚未连接 Mac', isError: true);
+      return;
+    }
+    _client.sendText(text);
+    final preview = text.length > 18 ? '${text.substring(0, 18)}…' : text;
+    _emitToast('已粘贴到 Mac：$preview');
+  }
+
+  void sendText(String text, {bool submitReturn = false}) {
+    if (text.isNotEmpty) {
+      _client.sendText(text);
+    }
+    if (submitReturn) {
+      Future<void>.delayed(const Duration(milliseconds: 35), () {
+        _client.triggerAction('__key_return');
+      });
+    }
+  }
 
   void _emitToast(String msg, {bool isError = false}) {
     lastToastMessage = msg;

@@ -24,6 +24,12 @@ pub async fn execute_action(
             info!(action_id, command = %command, "sending media command");
             input.send_media(command)
         }
+        ActionSpec::Sequence { steps } => {
+            for (index, step) in steps.iter().enumerate() {
+                Box::pin(execute_action(&format!("{action_id}:{index}"), step, input)).await?;
+            }
+            Ok(())
+        }
         ActionSpec::Shell {
             macos,
             windows,
@@ -60,22 +66,28 @@ fn resolve_platform_shell<'a>(
 fn spawn_shell_detached(cmd: &str) -> Result<()> {
     #[cfg(unix)]
     {
-        Command::new("sh")
+        let mut child = Command::new("sh")
             .arg("-c")
             .arg(cmd)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
+        tokio::spawn(async move {
+            let _ = child.wait().await;
+        });
     }
     #[cfg(windows)]
     {
-        Command::new("cmd")
+        let mut child = Command::new("cmd")
             .args(["/C", cmd])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
+        tokio::spawn(async move {
+            let _ = child.wait().await;
+        });
     }
     Ok(())
 }

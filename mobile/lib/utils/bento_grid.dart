@@ -1,3 +1,13 @@
+enum DeckPreset {
+  daily('ADE 主控', '语音协作、切窗、⌘K 面板、⌃C 中断与截屏复制'),
+  ide('IDE 编码', '⌘P 搜文件、⇧⌘P 命令面板、开关终端与侧栏'),
+  webDebug('前端联调', '刷新预览、DevTools 调试面板、切标签与截屏');
+
+  final String label;
+  final String subtitle;
+  const DeckPreset(this.label, this.subtitle);
+}
+
 /// Pure 4x3 (max 12 cells) collision-free Bento layout engine.
 /// Supports tile sizes from 1x1 up to 4x3 with strict non-overlapping guarantees.
 class DeckTile {
@@ -225,53 +235,95 @@ class BentoGridEngine {
     return null;
   }
 
-  /// Build an attractive default 4x3 Bento layout from available desktop action IDs.
-  static List<DeckTile> buildDefaultLayout(List<String> availableIds) {
+  /// Build a curated 10-key standard hardware layout (2 wide 2x1 hero keys + 8 crisp 1x1 keys)
+  /// tailored for one-handed recliner use.
+  static List<DeckTile> buildPresetLayout(
+    DeckPreset preset,
+    List<String> availableIds,
+  ) {
     final valid = availableIds.toSet();
     final tiles = <DeckTile>[];
 
-    void addIfPresent(String id, int x, int y, int w, int h) {
-      if (!valid.contains(id)) return;
-      if (tiles.any((t) => t.actionId == id)) return;
-      final candidate = DeckTile(actionId: id, x: x, y: y, w: w, h: h);
+    String? pickFirst(List<String> candidates) {
+      for (final id in candidates) {
+        if (valid.contains(id) && !tiles.any((t) => t.actionId == id)) {
+          return id;
+        }
+      }
+      for (final id in availableIds) {
+        if (!tiles.any((t) => t.actionId == id)) {
+          return id;
+        }
+      }
+      return null;
+    }
+
+    void placeSlot(List<String> preferred, int x, int y, int w, int h) {
+      final chosen = pickFirst(preferred);
+      if (chosen == null) return;
+      final candidate = DeckTile(actionId: chosen, x: x, y: y, w: w, h: h);
       if (canPlace(tiles, candidate)) {
         tiles.add(candidate);
       }
     }
 
-    // Row 0: Two wide 2x1 hero voice triggers
-    addIfPresent('voice_input', 0, 0, 2, 1);
-    addIfPresent('kettu_voice', 2, 0, 2, 1);
+    switch (preset) {
+      case DeckPreset.daily:
+        // Row 0: Voice input & Spotlight / command palette (2 x 2x1)
+        placeSlot(['voice_input'], 0, 0, 2, 1);
+        placeSlot(['spotlight', 'cmd_palette', 'quick_palette'], 2, 0, 2, 1);
+        // Row 1: Core developer workspace control (4 x 1x1)
+        placeSlot(['switch_app'], 0, 1, 1, 1);
+        placeSlot(['mission_control'], 1, 1, 1, 1);
+        placeSlot(['quick_palette', 'cmd_palette'], 2, 1, 1, 1);
+        placeSlot(['terminal_interrupt'], 3, 1, 1, 1);
+        // Row 2: Clipboard, select-all & region screenshot-to-clipboard (4 x 1x1)
+        placeSlot(['copy'], 0, 2, 1, 1);
+        placeSlot(['paste'], 1, 2, 1, 1);
+        placeSlot(['select_all', 'undo'], 2, 2, 1, 1);
+        placeSlot(['screenshot'], 3, 2, 1, 1);
 
-    // Row 1: Core Kettu & App navigation (4 x 1x1)
-    addIfPresent('switch_app', 0, 1, 1, 1);
-    addIfPresent('kettu_prev', 1, 1, 1, 1);
-    addIfPresent('kettu_next', 2, 1, 1, 1);
-    addIfPresent('kettu_focus', 3, 1, 1, 1);
+      case DeckPreset.ide:
+        placeSlot(['quick_open'], 0, 0, 2, 1);
+        placeSlot(['cmd_palette'], 2, 0, 2, 1);
+        placeSlot(['toggle_terminal'], 0, 1, 1, 1);
+        placeSlot(['toggle_sidebar'], 1, 1, 1, 1);
+        placeSlot(['find'], 2, 1, 1, 1);
+        placeSlot(['terminal_interrupt'], 3, 1, 1, 1);
+        placeSlot(['copy'], 0, 2, 1, 1);
+        placeSlot(['paste'], 1, 2, 1, 1);
+        placeSlot(['save'], 2, 2, 1, 1);
+        placeSlot(['undo'], 3, 2, 1, 1);
 
-    // Row 2: Everyday dev & media keys (4 x 1x1)
-    addIfPresent('copy', 0, 2, 1, 1);
-    addIfPresent('paste', 1, 2, 1, 1);
-    addIfPresent('screenshot', 2, 2, 1, 1);
-    addIfPresent('play_pause', 3, 2, 1, 1);
-
-    // Fill any remaining free 1x1 cells from available actions
-    for (final id in availableIds) {
-      if (tiles.any((t) => t.actionId == id)) continue;
-      final slot = findFirstFreeSlot(tiles, w: 1, h: 1);
-      if (slot == null) break;
-      tiles.add(DeckTile(actionId: id, x: slot.$1, y: slot.$2, w: 1, h: 1));
+      case DeckPreset.webDebug:
+        placeSlot(['voice_input'], 0, 0, 2, 1);
+        placeSlot(['refresh'], 2, 0, 2, 1);
+        placeSlot(['prev_tab'], 0, 1, 1, 1);
+        placeSlot(['next_tab'], 1, 1, 1, 1);
+        placeSlot(['browser_back'], 2, 1, 1, 1);
+        placeSlot(['close_tab'], 3, 1, 1, 1);
+        placeSlot(['copy'], 0, 2, 1, 1);
+        placeSlot(['paste'], 1, 2, 1, 1);
+        placeSlot(['devtools'], 2, 2, 1, 1);
+        placeSlot(['screenshot'], 3, 2, 1, 1);
     }
 
     return tiles;
   }
 
+  /// Build an attractive default 4x3 Bento layout from available desktop action IDs.
+  static List<DeckTile> buildDefaultLayout(List<String> availableIds) {
+    return buildPresetLayout(DeckPreset.daily, availableIds);
+  }
+
   /// Sanitize a loaded tile list against current valid desktop action IDs,
-  /// guaranteeing zero overlaps and bounds integrity.
+  /// guaranteeing zero overlaps and automatically refilling any vacated slots
+  /// from the active preset so desktop config replacements never leave holes.
   static List<DeckTile> reconcile(
     List<DeckTile> saved,
-    List<String> availableIds,
-  ) {
+    List<String> availableIds, {
+    DeckPreset preset = DeckPreset.daily,
+  }) {
     final valid = availableIds.toSet();
     final cleaned = <DeckTile>[];
     for (final t in saved) {
@@ -282,7 +334,16 @@ class BentoGridEngine {
       }
     }
     if (cleaned.isEmpty && availableIds.isNotEmpty) {
-      return buildDefaultLayout(availableIds);
+      return buildPresetLayout(preset, availableIds);
+    }
+    // Refill any empty slots (e.g. when a desktop action id was replaced in config.yaml)
+    // using the matching geometry from the active standard preset.
+    final template = buildPresetLayout(preset, availableIds);
+    for (final slot in template) {
+      if (cleaned.any((e) => e.actionId == slot.actionId)) continue;
+      if (canPlace(cleaned, slot)) {
+        cleaned.add(slot);
+      }
     }
     return cleaned;
   }

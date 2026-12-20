@@ -6,6 +6,37 @@ IconData mapCouchIcon(String name) {
     case 'mic':
     case 'voice':
       return LucideIcons.mic;
+    case 'waveform':
+    case 'audio-lines':
+      return LucideIcons.audioLines;
+    case 'grid':
+    case 'mission-control':
+      return LucideIcons.layoutDashboard;
+    case 'maximize':
+    case 'fullscreen':
+      return LucideIcons.maximize2;
+    case 'monitor':
+    case 'desktop':
+      return LucideIcons.monitor;
+    case 'command':
+    case 'cmd':
+      return LucideIcons.command;
+    case 'octagon-x':
+    case 'stop':
+    case 'interrupt':
+      return LucideIcons.octagonX;
+    case 'file-search':
+    case 'quick-open':
+      return LucideIcons.fileSearch;
+    case 'panel-left':
+    case 'sidebar':
+      return LucideIcons.panelLeft;
+    case 'square-terminal':
+    case 'palette':
+      return LucideIcons.squareTerminal;
+    case 'bug':
+    case 'debug':
+      return LucideIcons.bug;
     case 'github':
     case 'git':
       return LucideIcons.gitBranch;
@@ -21,11 +52,50 @@ IconData mapCouchIcon(String name) {
       return LucideIcons.arrowLeft;
     case 'arrow-right':
       return LucideIcons.arrowRight;
+    case 'arrow-up':
+      return LucideIcons.arrowUp;
+    case 'arrow-down':
+    case 'minimize':
+      return LucideIcons.arrowDown;
+    case 'eye-off':
+    case 'hide':
+      return LucideIcons.eyeOff;
+    case 'power':
+    case 'quit':
+      return LucideIcons.power;
+    case 'camera':
+    case 'screenshot':
+      return LucideIcons.camera;
+    case 'undo':
+    case 'rotate-ccw':
+      return LucideIcons.undo2;
+    case 'redo':
+    case 'rotate-cw':
+      return LucideIcons.redo2;
+    case 'sun':
+    case 'brightness':
+      return LucideIcons.sun;
+    case 'moon':
+      return LucideIcons.moon;
+    case 'skip-forward':
+    case 'next':
+      return LucideIcons.skipForward;
+    case 'skip-back':
+    case 'prev':
+      return LucideIcons.skipBack;
+    case 'keyboard':
+      return LucideIcons.keyboard;
     case 'x':
     case 'close':
       return LucideIcons.x;
     case 'copy':
       return LucideIcons.copy;
+    case 'scissors':
+      return LucideIcons.scissors;
+    case 'save':
+      return LucideIcons.save;
+    case 'plus':
+      return LucideIcons.plus;
     case 'clipboard':
     case 'paste':
       return LucideIcons.clipboard;

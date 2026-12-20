@@ -4,15 +4,39 @@ use anyhow::Result;
 use couchpad_input::InputBackend;
 use couchpad_protocol::{
     generate_nonce_hex, read_frame, verify_hmac_hex, write_frame, ActionResultPayload,
-    AuthChallengePayload, AuthResultPayload, Frame, PROTOCOL_VERSION,
+    AuthChallengePayload, AuthResultPayload, Frame, MouseButtonAction, MouseButtonKind, PROTOCOL_VERSION,
 };
 use couchpad_transport::IncomingConnection;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tracing::{debug, info, warn};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(6);
+static ACTIVE_SESSIONS: AtomicUsize = AtomicUsize::new(0);
+
+struct SessionCounterGuard;
+impl Drop for SessionCounterGuard {
+    fn drop(&mut self) {
+        let remaining = ACTIVE_SESSIONS.fetch_sub(1, Ordering::Relaxed) - 1;
+        info!(active_sessions = remaining, "authenticated session closed");
+    }
+}
+
+// A cable pull or transport change during a drag must not leave the OS button down.
+struct HeldButtons<'a> {
+    input: &'a dyn InputBackend,
+    buttons: Vec<MouseButtonKind>,
+}
+
+impl Drop for HeldButtons<'_> {
+    fn drop(&mut self) {
+        for button in self.buttons.drain(..) {
+            let _ = self.input.mouse_button(button, MouseButtonAction::Up);
+        }
+    }
+}
 
 pub async fn handle_session(
     mut conn: IncomingConnection,
@@ -83,10 +107,13 @@ async fn run_session(
         anyhow::bail!("invalid token");
     }
 
+    let active = ACTIVE_SESSIONS.fetch_add(1, Ordering::Relaxed) + 1;
+    let _session_guard = SessionCounterGuard;
     info!(
         channel = conn.channel.as_str(),
         peer = %conn.peer_label,
         client = %resp.client,
+        active_sessions = active,
         "client authenticated"
     );
 
@@ -105,10 +132,15 @@ async fn run_session(
         .to_sync_payload(input.list_audio_inputs());
     write_frame(&mut conn.stream, &Frame::ConfigSync(initial_sync)).await?;
 
-    // Main event loop
+    let mut held = HeldButtons { input: input.as_ref().as_ref(), buttons: Vec::new() };
+    let (mut reader, mut writer) = tokio::io::split(&mut conn.stream);
+    // Preserve partial frames while hot reloads interleave with fragmented input.
+    let mut next_frame = Box::pin(read_frame(&mut reader));
     loop {
         tokio::select! {
-            read_res = read_frame(&mut conn.stream) => {
+            read_res = &mut next_frame => {
+                drop(next_frame);
+                next_frame = Box::pin(read_frame(&mut reader));
                 let Some(frame) = read_res? else {
                     return Ok(());
                 };
@@ -121,6 +153,11 @@ async fn run_session(
                     Frame::MouseButton { button, action } => {
                         if let Err(err) = input.mouse_button(button, action) {
                             debug!(?err, "mouse_button failed");
+                        } else {
+                            held.buttons.retain(|b| *b != button);
+                            if action == MouseButtonAction::Down {
+                                held.buttons.push(button);
+                            }
                         }
                     }
                     Frame::MouseScroll { dx, dy } => {
@@ -129,7 +166,7 @@ async fn run_session(
                         }
                     }
                     Frame::Ping(ts) => {
-                        write_frame(&mut conn.stream, &Frame::Pong(ts)).await?;
+                        write_frame(&mut writer, &Frame::Pong(ts)).await?;
                     }
                     Frame::Pong(_) => {}
                     Frame::ActionTrigger(req) => {
@@ -153,14 +190,14 @@ async fn run_session(
                                 }
                             }
                             "__gesture_space_left" => {
-                                let keys = vec!["ctrl".into(), "left".into()];
+                                let keys = if cfg!(windows) { vec!["win".into(), "ctrl".into(), "left".into()] } else { vec!["ctrl".into(), "left".into()] };
                                 match input.send_hotkey(&keys) {
                                     Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
                             }
                             "__gesture_space_right" => {
-                                let keys = vec!["ctrl".into(), "right".into()];
+                                let keys = if cfg!(windows) { vec!["win".into(), "ctrl".into(), "right".into()] } else { vec!["ctrl".into(), "right".into()] };
                                 match input.send_hotkey(&keys) {
                                     Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
@@ -181,14 +218,14 @@ async fn run_session(
                                 }
                             }
                             "__gesture_lookup" => {
-                                let keys = vec!["ctrl".into(), "cmd".into(), "d".into()];
+                                let keys = if cfg!(windows) { vec!["win".into(), "s".into()] } else { vec!["ctrl".into(), "cmd".into(), "d".into()] };
                                 match input.send_hotkey(&keys) {
                                     Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
                             }
                             "__gesture_spotlight" => {
-                                let keys = vec!["cmd".into(), "space".into()];
+                                let keys = if cfg!(windows) { vec!["win".into(), "s".into()] } else { vec!["cmd".into(), "space".into()] };
                                 match input.send_hotkey(&keys) {
                                     Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
@@ -273,7 +310,7 @@ async fn run_session(
                                 }
                             }
                         };
-                        write_frame(&mut conn.stream, &Frame::ActionResult(result)).await?;
+                        write_frame(&mut writer, &Frame::ActionResult(result)).await?;
                     }
                     Frame::KeyText(p) => {
                         if let Err(err) = input.send_text(&p.text) {
@@ -285,10 +322,13 @@ async fn run_session(
                     }
                 }
             }
-            changed = config_rx.changed() => {
-                if changed.is_ok() {
+            cfg_changed = config_rx.changed() => {
+                if cfg_changed.is_err() || config_rx.borrow().config.auth.token != current_token {
+                    return Ok(());
+                }
+                {
                     let sync = config_rx.borrow().to_sync_payload(input.list_audio_inputs());
-                    write_frame(&mut conn.stream, &Frame::ConfigSync(sync)).await?;
+                    write_frame(&mut writer, &Frame::ConfigSync(sync)).await?;
                 }
             }
         }

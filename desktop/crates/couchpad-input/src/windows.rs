@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
-    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN, VK_ESCAPE,
     VK_F1, VK_F10, VK_F11, VK_F12, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8, VK_F9,
     VK_LEFT, VK_LWIN, VK_MEDIA_PLAY_PAUSE, VK_MENU, VK_OEM_1, VK_OEM_2, VK_OEM_3, VK_OEM_4,
     VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS,
@@ -145,6 +145,10 @@ impl InputBackend for WinInputBackend {
 
     fn send_media(&self, command: &str) -> Result<()> {
         match command.trim().to_ascii_lowercase().as_str() {
+            "mission_control" => return self.send_hotkey(&["win".into(), "tab".into()]),
+            "app_expose" => return self.send_hotkey(&["ctrl".into(), "alt".into(), "tab".into()]),
+            "show_desktop" => return self.send_hotkey(&["win".into(), "d".into()]),
+            "voice_input" => return self.send_hotkey(&["win".into(), "h".into()]),
             "volume_up" => {
                 Self::send_vk(VK_VOLUME_UP, false);
                 Self::send_vk(VK_VOLUME_UP, true);
@@ -219,6 +223,7 @@ fn win_virtual_key(key: &str) -> Option<u16> {
         "alt" | "option" | "opt" => VK_MENU,
         "shift" => VK_SHIFT,
         "tab" => VK_TAB,
+        "capslock" => VK_CAPITAL,
         "return" | "enter" => VK_RETURN,
         "space" => VK_SPACE,
         "esc" | "escape" => VK_ESCAPE,
@@ -252,4 +257,17 @@ fn win_virtual_key(key: &str) -> Option<u16> {
         "f12" => VK_F12,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_remote_keys() {
+        assert_eq!(win_virtual_key("capslock"), Some(VK_CAPITAL));
+        for key in ["win", "ctrl", "alt", "tab", "d", "h", "s", "left", "right"] {
+            assert!(win_virtual_key(key).is_some(), "{key}");
+        }
+    }
 }

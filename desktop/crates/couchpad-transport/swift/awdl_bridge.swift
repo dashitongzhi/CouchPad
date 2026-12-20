@@ -3,8 +3,7 @@ import Network
 
 /// CouchPad macOS AWDL (Apple Wireless Direct Link) P2P Bridge.
 /// Listens on `_couchpad._tcp` with `includePeerToPeer = true` (same link layer as AirDrop)
-/// and transparently forwards bytes to the local Rust daemon TCP port, completely bypassing
-/// Wi-Fi AP isolation without affecting normal internet connectivity.
+/// and forwards bytes to the local Rust daemon TCP port. The OS selects the route.
 final class AwdlBridge {
     private let targetPort: UInt16
     private let serviceName: String
@@ -91,6 +90,14 @@ final class AwdlBridge {
         }
     }
 }
+
+// Stop advertising if the daemon exits without dropping its Child handle.
+let parent = getppid()
+guard parent > 1 else { exit(0) }
+let lifetime = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .main)
+lifetime.setEventHandler { exit(0) }
+lifetime.resume()
+guard getppid() == parent else { exit(0) }
 
 let args = CommandLine.arguments
 let port = args.count > 1 ? (UInt16(args[1]) ?? 19420) : 19420

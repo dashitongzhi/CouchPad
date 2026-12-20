@@ -68,8 +68,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   static const double _pinchThreshold = 34.0;
   static const int _doubleTapWindowMs = 260;
   static const double _dragStartDist = 5.0;
-  static const double _threeSwipeThreshold = 30.0;
-  static const double _fourSpreadThreshold = 32.0;
+  static const double _threeSwipeThreshold = 16.0;
+  static const double _threeHorizontalThreshold = 14.0;
+  static const double _fourSpreadThreshold = 30.0;
 
   final PointerAccelerator _accel = PointerAccelerator();
   final Map<int, Offset> _pointers = {};
@@ -88,7 +89,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   Timer? _hudTimer;
   Timer? _longPressDragTimer;
   String? _hudLabel;
-  static const int _longPressDragMs = 380;
+  static const int _longPressDragMs = 520;
 
   double _pendingMoveX = 0;
   double _pendingMoveY = 0;
@@ -236,8 +237,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   }
 
   void _onPointerDown(PointerDownEvent e) {
-    // Palm rejection: ignore accidental one-handed grip touches on extreme left/right/bottom edges
-    if (_isPalmEdgeTouch(e.localPosition)) {
+    // Palm rejection: only ignore extreme-edge accidental grip on the first touch,
+    // never drop the 2nd/3rd/4th finger of an active multi-finger gesture.
+    if (_pointers.isEmpty && _isPalmEdgeTouch(e.localPosition)) {
       _ignoredPalmPointers.add(e.pointer);
       return;
     }
@@ -264,6 +266,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       final sinceLastTap = _lastSingleTapUpTime == null
           ? 9999
           : DateTime.now().difference(_lastSingleTapUpTime!).inMilliseconds;
+      // Keep single/double taps cleanly separated from drag: double-tap sends doubleClick
+      // if stationary, or cleanly moves the cursor if dragged; only an intentional
+      // stationary long-press (520ms) enters drag lock, avoiding accidental file drags.
       if (sinceLastTap <= _doubleTapWindowMs) {
         _cancelLongPressDrag();
         _setMode(_PadMode.dragMaybe);
@@ -356,9 +361,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
           break;
         case _PadMode.dragMaybe:
           if (dist >= _dragStartDist) {
-            HapticFeedback.mediumImpact();
-            widget.onButton(MouseButtonKind.left, MouseButtonAction.down);
-            _setMode(_PadMode.dragging);
+            // Moving after a quick tap cleanly moves the cursor instead of accidentally dragging files
+            _setMode(_PadMode.oneMove);
             _pendingMoveX += delta.dx;
             _pendingMoveY += delta.dy;
             _onTick();
@@ -378,11 +382,16 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
         _threeAccumX += delta.dx / count;
         _threeAccumY += delta.dy / count;
 
-        if (_threeAccumY.abs() >= _threeSwipeThreshold ||
-            _threeAccumX.abs() >= _threeSwipeThreshold) {
+        final horizHit =
+            _threeAccumX.abs() >= _threeHorizontalThreshold &&
+            _threeAccumX.abs() >= _threeAccumY.abs() * 0.85;
+        final vertHit =
+            _threeAccumY.abs() >= _threeSwipeThreshold &&
+            _threeAccumY.abs() > _threeAccumX.abs();
+
+        if (horizHit || vertHit) {
           _setMode(_PadMode.threeTriggered);
-          HapticFeedback.heavyImpact();
-          if (_threeAccumY.abs() >= _threeAccumX.abs()) {
+          if (vertHit) {
             if (_threeAccumY < 0) {
               widget.onGestureAction('__gesture_mission_control');
               _showHud('调度中心');

@@ -303,3 +303,27 @@ groups:
         action:
           type: media
           command: brightness_up
+
+  # ============================================================================
+  # 向右无限扩展自定义栏目（按下方统一格式继续追加，保存后 250ms 自动同步到手机右侧新页面）
+  # 说明：
+  # - 可无限追加新的 `- id / name / items` 栏目，顶栏与下方键盘面板均可一直向右滑动切换
+  # - 每页固定 10 键（前 2 个自动为 2x1 顶排大键，后 8 个为 1x1 标准键）；单组超过 10 键会自动向右分页
+  # ============================================================================
+  # - id: custom_workflow
+  #   name: 自定义工作流
+  #   items:
+  #     - id: my_action_1
+  #       label: 顶排左大键
+  #       icon: zap
+  #       accent: cyan
+  #       action:
+  #         type: open_url
+  #         url: "http://localhost:3000"
+  #     - id: my_action_2
+  #       label: 顶排右大键
+  #       icon: terminal
+  #       accent: amber
+  #       action:
+  #         type: hotkey
+  #         keys: ["mod", "shift", "k"]

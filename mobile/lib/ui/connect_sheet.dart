@@ -28,6 +28,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
   late double _sensitivity;
   late bool _naturalScroll;
   String? _error;
+  double _headerDragOffset = 0;
 
   @override
   void initState() {
@@ -115,51 +116,86 @@ class _ConnectSheetState extends State<ConnectSheet> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
         border: Border(top: BorderSide(color: CouchColors.borderStrong)),
       ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 22 + bottomInset),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: CouchColors.borderStrong,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Text(
-                  '设备与触控板',
-                  style: TextStyle(
-                    color: CouchColors.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Spacer(),
-                ShadButton.secondary(
-                  size: ShadButtonSize.sm,
-                  onPressed: _scanQr,
-                  leading: Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Icon(
-                      lc.LucideIcons.qrCode,
-                      size: 14,
-                      color: CouchColors.appleBlue,
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 22 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Fixed draggable header + handle bar so pulling down immediately dismisses the sheet
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragStart: (_) => _headerDragOffset = 0,
+            onVerticalDragUpdate: (d) {
+              if (d.delta.dy > 0) {
+                _headerDragOffset += d.delta.dy;
+              }
+            },
+            onVerticalDragEnd: (d) {
+              final vel = d.primaryVelocity ?? 0;
+              if (_headerDragOffset >= 38 || vel > 280) {
+                Navigator.of(context).pop();
+              }
+              _headerDragOffset = 0;
+            },
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: CouchColors.borderStrong,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
                   ),
-                  child: const Text('扫码配对新电脑'),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Text(
+                        '设备与触控板',
+                        style: TextStyle(
+                          color: CouchColors.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      ShadButton.secondary(
+                        size: ShadButtonSize.sm,
+                        onPressed: _scanQr,
+                        leading: Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Icon(
+                            lc.LucideIcons.qrCode,
+                            size: 14,
+                            color: CouchColors.appleBlue,
+                          ),
+                        ),
+                        child: const Text('扫码配对新电脑'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            // Hardware finish switcher (Space Black vs Classic Silver MacBook Pro)
+          ),
+          Flexible(
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 4),
+                    // Hardware finish switcher (Space Black vs Classic Silver MacBook Pro)
             _sectionTitle('Mac 机身外观'),
             const SizedBox(height: 8),
             Row(
@@ -463,8 +499,12 @@ class _ConnectSheetState extends State<ConnectSheet> {
               width: double.infinity,
               child: const Text('保存并连接'),
             ),
-          ],
-        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -606,7 +646,10 @@ class _ConnectSheetState extends State<ConnectSheet> {
     final active = _mode == m;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _mode = m),
+        onTap: () {
+          setState(() => _mode = m);
+          widget.controller.setConnectionMode(m);
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           height: 34,

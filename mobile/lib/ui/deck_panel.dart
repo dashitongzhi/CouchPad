@@ -31,10 +31,45 @@ class DeckPanel extends StatefulWidget {
   State<DeckPanel> createState() => _DeckPanelState();
 }
 
+class _DeckPageSlice {
+  final String title;
+  final List<ActionItemModel>? items; // null means the customizable Bento home tab
+  const _DeckPageSlice({required this.title, this.items});
+}
+
 class _DeckPanelState extends State<DeckPanel> {
   PageController? _pageController;
+  final ScrollController _tabScrollController = ScrollController();
   int _selectedTab = 0;
+  int? _animatingTargetTab;
   bool _restoredInitialTab = false;
+
+  /// Build all horizontal deck pages dynamically from config.yaml groups:
+  /// - Tab 0 is always the customizable 4x3 Bento home deck ("躺椅主控")
+  /// - Every other group in config.yaml appends to the right infinitely (up to 64 groups)
+  /// - Any group with >10 items automatically chunks into consecutive 10-key pages
+  List<_DeckPageSlice> get _pages {
+    if (widget.controller.groups.isEmpty) return const [];
+    final out = <_DeckPageSlice>[const _DeckPageSlice(title: '躺椅主控')];
+    for (final g in widget.controller.groups) {
+      if (g.id == 'builtins' || g.items.isEmpty) continue;
+      if (g.items.length <= 10) {
+        out.add(_DeckPageSlice(title: g.name, items: g.items));
+      } else {
+        for (int i = 0; i < g.items.length; i += 10) {
+          final end = (i + 10).clamp(0, g.items.length);
+          final pageIdx = (i ~/ 10) + 1;
+          out.add(
+            _DeckPageSlice(
+              title: pageIdx == 1 ? g.name : '${g.name} $pageIdx',
+              items: g.items.sublist(i, end),
+            ),
+          );
+        }
+      }
+    }
+    return out;
+  }
 
   PageController _ensureController() {
     if (!_restoredInitialTab && _tabCount > 0) {
@@ -52,12 +87,7 @@ class _DeckPanelState extends State<DeckPanel> {
   bool _previewValid = true;
   Offset _dragAccum = Offset.zero;
 
-  List<ActionGroupModel> get _visibleGroups => widget.controller.groups
-      .where((g) => g.id != 'builtins')
-      .toList(growable: false);
-
-  int get _tabCount =>
-      widget.controller.groups.isEmpty ? 0 : _visibleGroups.length + 1;
+  int get _tabCount => _pages.length;
 
   @override
   void didUpdateWidget(covariant DeckPanel oldWidget) {
@@ -80,19 +110,40 @@ class _DeckPanelState extends State<DeckPanel> {
   @override
   void dispose() {
     _pageController?.dispose();
+    _tabScrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollTabIntoView(int idx) {
+    if (!_tabScrollController.hasClients) return;
+    final maxExtent = _tabScrollController.position.maxScrollExtent;
+    if (maxExtent <= 0) return;
+    final target = (idx * 78.0 - 90.0).clamp(0.0, maxExtent);
+    _tabScrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _selectTab(int idx) {
     if (idx == _selectedTab || widget.editMode) return;
     HapticFeedback.selectionClick();
+    _animatingTargetTab = idx;
     setState(() => _selectedTab = idx);
     widget.controller.setSelectedDeckTab(idx);
-    _ensureController().animateToPage(
-      idx,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-    );
+    _scrollTabIntoView(idx);
+    _ensureController()
+        .animateToPage(
+          idx,
+          duration: const Duration(milliseconds: 190),
+          curve: Curves.easeOutCubic,
+        )
+        .whenComplete(() {
+          if (_animatingTargetTab == idx) {
+            _animatingTargetTab = null;
+          }
+        });
   }
 
   Future<void> _openReplaceSlotSheet(
@@ -319,19 +370,26 @@ class _DeckPanelState extends State<DeckPanel> {
                             ? const NeverScrollableScrollPhysics()
                             : const PageScrollPhysics(),
                         onPageChanged: (idx) {
+                          if (_animatingTargetTab != null &&
+                              idx != _animatingTargetTab) {
+                            return;
+                          }
+                          _animatingTargetTab = null;
                           if (idx != _selectedTab) {
                             HapticFeedback.selectionClick();
                             setState(() => _selectedTab = idx);
                             widget.controller.setSelectedDeckTab(idx);
+                            _scrollTabIntoView(idx);
                           }
                         },
                         itemCount: _tabCount,
                         itemBuilder: (context, idx) {
+                          final page = _pages[idx];
                           return Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: idx == 0
+                            child: page.items == null
                                 ? _buildBentoCanvas()
-                                : _buildGroupGrid(_visibleGroups[idx - 1].items),
+                                : _buildGroupGrid(page.items!),
                           );
                         },
                       ),
@@ -455,35 +513,39 @@ class _DeckPanelState extends State<DeckPanel> {
   }
 
   Widget _buildTabStrip() {
-    final visible = _visibleGroups;
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      itemCount: _tabCount,
-      separatorBuilder: (_, _) => const SizedBox(width: 6),
-      itemBuilder: (context, idx) {
-        final active = idx == _selectedTab;
-        final label = idx == 0 ? '躺椅主控' : visible[idx - 1].name;
-        return GestureDetector(
-          onTap: () => _selectTab(idx),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active ? CouchColors.tabActiveBg : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: active ? CouchColors.textPrimary : CouchColors.textMuted,
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+    final pages = _pages;
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: ListView.separated(
+        controller: _tabScrollController,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: pages.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, idx) {
+          final active = idx == _selectedTab;
+          final label = pages[idx].title;
+          return GestureDetector(
+            onTap: () => _selectTab(idx),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? CouchColors.tabActiveBg : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: active ? CouchColors.textPrimary : CouchColors.textMuted,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

@@ -57,68 +57,70 @@ class CouchStatusBar extends StatelessWidget {
         child: Row(
           children: [
             // Device & connection pill (tap to switch saved Mac or pair)
-            Flexible(
-              flex: 8,
-              child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onOpenSettings();
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: CouchColors.statusPillBg,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: CouchColors.borderSubtle),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6.5,
-                        height: 6.5,
-                        decoration: BoxDecoration(
-                          color: dotColor,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: dotColor.withValues(alpha: 0.6),
-                              blurRadius: 6,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          '$osGlyph $displayHost',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: CouchColors.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.1,
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onOpenSettings();
+                  },
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    height: 30,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: CouchColors.statusPillBg,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: CouchColors.borderSubtle),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6.5,
+                          height: 6.5,
+                          decoration: BoxDecoration(
+                            color: dotColor,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: dotColor.withValues(alpha: 0.6),
+                                blurRadius: 6,
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          color: CouchColors.textSecondary,
-                          fontSize: 11,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            '$osGlyph $displayHost',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: CouchColors.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            color: CouchColors.textSecondary,
+                            fontSize: 11,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             if (controller.isConnected) ...[
               _HeaderIconButton(
                 icon: lc.LucideIcons.keyboard,

@@ -296,7 +296,7 @@ class CouchPadController extends ChangeNotifier {
       }, onError: (_) {});
     }
 
-    selectedDeckTab = (prefs.getInt(_kDeckTab) ?? 0).clamp(0, 16);
+    selectedDeckTab = (prefs.getInt(_kDeckTab) ?? 0).clamp(0, 64);
     final presetName = prefs.getString(_kDeckPreset);
     if (presetName != null) {
       for (final p in DeckPreset.values) {
@@ -429,6 +429,24 @@ class CouchPadController extends ChangeNotifier {
       mode: mode,
     );
     _emitToast('已记住 $hostName，后续自动直连');
+  }
+
+  Future<void> setConnectionMode(ConnectionMode next) async {
+    if (mode == next) return;
+    mode = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kMode, mode.index);
+    notifyListeners();
+    if (token.isNotEmpty) {
+      await _client.configureAndStart(
+        host: host,
+        hostName: hostName,
+        lanPort: lanPort,
+        usbPort: usbPort,
+        token: token,
+        mode: mode,
+      );
+    }
   }
 
   Future<void> updateConnectionSettings({

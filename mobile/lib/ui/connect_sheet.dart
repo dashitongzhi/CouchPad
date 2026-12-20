@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart' as lc;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -224,6 +225,16 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 _voiceSourceChip(VoiceInputSource.macMic, 'Mac 麦克风'),
                 const SizedBox(width: 8),
                 _voiceSourceChip(VoiceInputSource.phoneMic, 'iPhone 麦克风'),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _sectionTitle('语音触发方式'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _voiceTriggerChip(VoiceTriggerMode.tapToggle, '点击开关'),
+                const SizedBox(width: 8),
+                _voiceTriggerChip(VoiceTriggerMode.holdToSpeak, '长按说话'),
               ],
             ),
             if (widget.controller.voiceSource == VoiceInputSource.macMic &&
@@ -562,6 +573,43 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _voiceTriggerChip(VoiceTriggerMode triggerMode, String label) {
+    final active = widget.controller.voiceTriggerMode == triggerMode;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          widget.controller.setVoiceSettings(triggerMode: triggerMode);
+          setState(() {});
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active
+                ? CouchColors.appleBlue.withValues(alpha: 0.16)
+                : CouchColors.bgCanvas,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? CouchColors.appleBlue.withValues(alpha: 0.75)
+                  : CouchColors.borderSubtle,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? CouchColors.appleBlue : CouchColors.textSecondary,
+              fontSize: 12.5,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            ),
           ),
         ),
       ),

@@ -12,6 +12,8 @@ import 'theme.dart';
 
 enum VoiceInputSource { macMic, phoneMic }
 
+enum VoiceTriggerMode { tapToggle, holdToSpeak }
+
 class CouchPadController extends ChangeNotifier {
   static const MethodChannel _speechMethod = MethodChannel(
     'com.kral.couchpad/speech',
@@ -32,6 +34,7 @@ class CouchPadController extends ChangeNotifier {
   static const _kDeckSplitRatio = 'cp_deck_split_ratio';
   static const _kFinish = 'cp_finish_v1';
   static const _kVoiceSource = 'cp_voice_source_v1';
+  static const _kVoiceTriggerMode = 'cp_voice_trigger_mode_v1';
   static const _kMacAudioInput = 'cp_mac_audio_input_v1';
   static const _kDeckTiles = 'cp_deck_tiles_v4';
   static const _kDeckPreset = 'cp_deck_preset_v1';
@@ -57,6 +60,7 @@ class CouchPadController extends ChangeNotifier {
       0.54; // 0.30..0.72 draggable split between keyboard & trackpad
   CouchFinish finish = CouchFinish.spaceBlack;
   VoiceInputSource voiceSource = VoiceInputSource.macMic;
+  VoiceTriggerMode voiceTriggerMode = VoiceTriggerMode.tapToggle;
   String selectedMacAudioInput =
       'system'; // 'system' or exact CoreAudio device name
   List<String> macAudioInputs = const [];
@@ -270,6 +274,10 @@ class CouchPadController extends ChangeNotifier {
     voiceSource = vs == 'phoneMic'
         ? VoiceInputSource.phoneMic
         : VoiceInputSource.macMic;
+    final vtm = prefs.getString(_kVoiceTriggerMode) ?? 'tapToggle';
+    voiceTriggerMode = vtm == 'holdToSpeak'
+        ? VoiceTriggerMode.holdToSpeak
+        : VoiceTriggerMode.tapToggle;
     selectedMacAudioInput = prefs.getString(_kMacAudioInput) ?? 'system';
 
     if (Platform.isIOS) {
@@ -555,6 +563,7 @@ class CouchPadController extends ChangeNotifier {
       _client.sendMouseButton(button, action);
   Future<void> setVoiceSettings({
     VoiceInputSource? source,
+    VoiceTriggerMode? triggerMode,
     String? macAudioInput,
   }) async {
     final prefs = await SharedPreferences.getInstance();
@@ -563,6 +572,15 @@ class CouchPadController extends ChangeNotifier {
       await prefs.setString(
         _kVoiceSource,
         source == VoiceInputSource.phoneMic ? 'phoneMic' : 'macMic',
+      );
+    }
+    if (triggerMode != null) {
+      voiceTriggerMode = triggerMode;
+      await prefs.setString(
+        _kVoiceTriggerMode,
+        triggerMode == VoiceTriggerMode.holdToSpeak
+            ? 'holdToSpeak'
+            : 'tapToggle',
       );
     }
     if (macAudioInput != null) {

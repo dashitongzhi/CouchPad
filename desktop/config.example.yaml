@@ -58,7 +58,7 @@ groups:
           command: mission_control
 
       - id: quick_palette
-        label: 快捷指令
+        label: 快速跳转
         icon: command
         accent: cyan
         action:

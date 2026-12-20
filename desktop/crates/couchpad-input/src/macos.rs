@@ -314,8 +314,37 @@ fn cf_string_to_rust(cf_str: *const c_void) -> String {
     }
 }
 
-/// Detect active macOS input method via Carbon TIS (mirroring MicAirHotkey)
-/// and trigger its native voice-input hotkey.
+/// Read macOS System Settings -> Keyboard -> Dictation shortcut (AppleSymbolicHotKeys #164)
+/// when enabled, returning (keycode, flags) if configured as a standard hotkey.
+fn read_macos_dictation_hotkey() -> Option<(u16, u64)> {
+    let out = Command::new("defaults")
+        .args(["read", "com.apple.symbolichotkeys", "AppleSymbolicHotKeys"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let idx = text.find("164 =")?;
+    let block = &text[idx..text.len().min(idx + 320)];
+    if !block.contains("enabled = 1") {
+        return None;
+    }
+    let p_idx = block.find("parameters =")?;
+    let p_block = &block[p_idx..block.len().min(p_idx + 140)];
+    let nums: Vec<u64> = p_block
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u64>().ok())
+        .collect();
+    if nums.len() >= 3 && nums[1] < 256 {
+        return Some((nums[1] as u16, nums[2]));
+    }
+    None
+}
+
+/// Detect active macOS input method via Carbon TIS and trigger its native voice-input hotkey,
+/// automatically honoring macOS System Dictation shortcut (#164) when configured.
 fn trigger_smart_voice_input() {
     let combined = unsafe {
         let src = TISCopyCurrentKeyboardInputSource();
@@ -335,26 +364,57 @@ fn trigger_smart_voice_input() {
     } else if combined.contains("chatterfly") {
         // Chatterfly -> Left Option (keycode 58)
         post_modifier_tap(58, K_CG_EVENT_FLAG_MASK_ALTERNATE | NX_DEVICE_LALT_KEY_MASK);
+    } else if combined.contains("doubao") {
+        // 豆包输入法 -> Fn (keycode 63)
+        post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+    } else if combined.contains("sogou") || combined.contains("baidu") || combined.contains("iflytek") {
+        // 搜狗 / 百度 / 讯飞等第三方中文输入法 -> 优先走系统听写快捷键，未配置时回退 Fn
+        if let Some((kc, flags)) = read_macos_dictation_hotkey() {
+            post_key_with_flags(kc, flags);
+        } else {
+            post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+        }
     } else if combined.contains("com.apple.inputmethod.scim")
         || combined.contains("com.apple.inputmethod.tcim")
+        || combined.contains("keylayout")
     {
-        // Apple 拼音 -> F5 Dictation (keycode 176)
-        unsafe {
-            let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 176, true);
-            if !down.is_null() {
-                CGEventPost(K_CG_HID_EVENT_TAP, down);
-                CFRelease(down);
-            }
-            thread::sleep(Duration::from_millis(24));
-            let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 176, false);
-            if !up.is_null() {
-                CGEventPost(K_CG_HID_EVENT_TAP, up);
-                CFRelease(up);
-            }
+        // Apple 原生拼音 / ABC 等系统输入法：优先读取系统设置中的听写快捷键 (#164)，
+        // 未自定义时：中文拼音发 F5 听写键 (keycode 176)，英文 ABC 发 Fn (keycode 63)
+        if let Some((kc, flags)) = read_macos_dictation_hotkey() {
+            post_key_with_flags(kc, flags);
+        } else if combined.contains("com.apple.inputmethod.scim")
+            || combined.contains("com.apple.inputmethod.tcim")
+        {
+            post_key_with_flags(176, 0);
+        } else {
+            post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
         }
     } else {
-        // 豆包输入法 (doubaoime) / 系统英文 ABC / 默认回退 -> Fn (keycode 63)
-        post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+        if let Some((kc, flags)) = read_macos_dictation_hotkey() {
+            post_key_with_flags(kc, flags);
+        } else {
+            post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
+        }
+    }
+}
+
+fn post_key_with_flags(keycode: u16, flags: u64) {
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), keycode, true);
+        if !down.is_null() {
+            if flags != 0 {
+                CGEventSetFlags(down, flags);
+            }
+            CGEventPost(K_CG_HID_EVENT_TAP, down);
+            CFRelease(down);
+        }
+        thread::sleep(Duration::from_millis(24));
+        let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), keycode, false);
+        if !up.is_null() {
+            CGEventSetFlags(up, 0);
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(up);
+        }
     }
 }
 
@@ -900,6 +960,15 @@ fn mac_virtual_keycode(key: &str) -> Option<u16> {
         "f10" => 0x6d,
         "f11" => 0x67,
         "f12" => 0x6f,
+        "prtsc" | "prtscr" | "printscreen" | "f13" => 0x69,
+        "scrlk" | "scrolllock" | "f14" => 0x6b,
+        "pause" | "f15" => 0x71,
+        "ins" | "insert" | "help" => 0x72,
+        "home" => 0x73,
+        "pageup" | "pgup" => 0x74,
+        "forwarddelete" | "fwd_delete" | "del" => 0x75,
+        "end" => 0x77,
+        "pagedown" | "pgdn" => 0x79,
         "left" => 0x7b,
         "right" => 0x7c,
         "down" => 0x7d,

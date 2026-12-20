@@ -287,6 +287,18 @@ async fn run_session(
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
                             }
+                            id if id.starts_with("__hk:") => {
+                                let raw = &id["__hk:".len()..];
+                                let keys: Vec<String> = raw
+                                    .split('+')
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty())
+                                    .collect();
+                                match input.send_hotkey(&keys) {
+                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
+                                    Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
+                                }
+                            }
                             _ => {
                                 let spec = config_rx.borrow().action_index.get(&req.id).cloned();
                                 match spec {

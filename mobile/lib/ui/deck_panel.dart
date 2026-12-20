@@ -725,14 +725,23 @@ class _DeckPanelState extends State<DeckPanel> {
               recordingActive:
                   widget.controller.isPhoneVoiceRecording &&
                   item.id == 'voice_input',
+              holdToTrigger:
+                  item.id == 'voice_input' &&
+                  widget.controller.voiceTriggerMode ==
+                      VoiceTriggerMode.holdToSpeak,
               onTap: () {
                 HapticFeedback.lightImpact();
                 widget.controller.triggerAction(item.id);
               },
-              onLongPress: () {
-                HapticFeedback.mediumImpact();
-                widget.onToggleEditMode();
-              },
+              onLongPress:
+                  item.id == 'voice_input' &&
+                          widget.controller.voiceTriggerMode ==
+                              VoiceTriggerMode.holdToSpeak
+                      ? null
+                      : () {
+                          HapticFeedback.mediumImpact();
+                          widget.onToggleEditMode();
+                        },
             ),
     );
   }
@@ -1113,6 +1122,7 @@ class _MagicKeycap extends StatefulWidget {
   final bool enabled;
   final bool recordingActive;
   final bool editModeOutline;
+  final bool holdToTrigger;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
@@ -1123,6 +1133,7 @@ class _MagicKeycap extends StatefulWidget {
     required this.enabled,
     this.recordingActive = false,
     this.editModeOutline = false,
+    this.holdToTrigger = false,
     required this.onTap,
     this.onLongPress,
   });
@@ -1143,7 +1154,14 @@ class _MagicKeycapState extends State<_MagicKeycap> {
     final opacity = widget.enabled ? 1.0 : 0.42;
 
     return GestureDetector(
-      onTapDown: widget.enabled ? (_) => setState(() => _pressed = true) : null,
+      onTapDown: widget.enabled
+          ? (_) {
+              setState(() => _pressed = true);
+              if (widget.holdToTrigger) {
+                widget.onTap();
+              }
+            }
+          : null,
       onTapUp: widget.enabled
           ? (_) {
               setState(() => _pressed = false);
@@ -1151,9 +1169,14 @@ class _MagicKeycapState extends State<_MagicKeycap> {
             }
           : null,
       onTapCancel: () {
-        if (_pressed) setState(() => _pressed = false);
+        if (_pressed) {
+          setState(() => _pressed = false);
+          if (widget.holdToTrigger && widget.enabled) {
+            widget.onTap();
+          }
+        }
       },
-      onLongPress: widget.onLongPress,
+      onLongPress: widget.holdToTrigger ? null : widget.onLongPress,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 65),
         curve: Curves.easeOut,

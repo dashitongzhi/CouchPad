@@ -9,6 +9,7 @@ import 'connect_sheet.dart';
 import 'deck_panel.dart';
 import 'status_bar.dart';
 import 'touchpad_panel.dart';
+import 'virtual_keyboard_panel.dart';
 
 class RemotePage extends StatefulWidget {
   final CouchPadController controller;
@@ -24,7 +25,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   int _lastToastSeq = 0;
   bool _editMode = false;
   bool _draggingSplit = false;
-  bool _keyboardActive = false;
+  bool _keyboardOverlayOpen = false;
+  VirtualKeyboardTab _keyboardTab = VirtualKeyboardTab.computer;
   bool _kbdInternalUpdate = false;
   late final TextEditingController _liveKbdCtrl;
   final FocusNode _liveKbdFocus = FocusNode();
@@ -54,8 +56,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _onLiveKeyboardFocusChanged() {
-    if (mounted && _keyboardActive != _liveKbdFocus.hasFocus) {
-      setState(() => _keyboardActive = _liveKbdFocus.hasFocus);
+    // When user dismisses the native iOS keyboard while in IME tab, keep state clean
+    if (mounted &&
+        !_liveKbdFocus.hasFocus &&
+        _keyboardOverlayOpen &&
+        _keyboardTab == VirtualKeyboardTab.ime) {
+      setState(() => _keyboardOverlayOpen = false);
     }
   }
 
@@ -131,11 +137,37 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   void _openTextInputSheet() {
-    if (_liveKbdFocus.hasFocus) {
-      _liveKbdFocus.unfocus();
+    if (_keyboardOverlayOpen) {
+      _closeVirtualKeyboard();
     } else {
+      setState(() {
+        _keyboardOverlayOpen = true;
+      });
+      if (_keyboardTab == VirtualKeyboardTab.ime) {
+        _resetLiveKeyboardSentinel();
+        _liveKbdFocus.requestFocus();
+      }
+    }
+  }
+
+  void _selectVirtualKeyboardTab(VirtualKeyboardTab tab) {
+    if (_keyboardTab == tab && _keyboardOverlayOpen) return;
+    setState(() {
+      _keyboardTab = tab;
+      _keyboardOverlayOpen = true;
+    });
+    if (tab == VirtualKeyboardTab.ime) {
       _resetLiveKeyboardSentinel();
       _liveKbdFocus.requestFocus();
+    } else {
+      _liveKbdFocus.unfocus();
+    }
+  }
+
+  void _closeVirtualKeyboard() {
+    _liveKbdFocus.unfocus();
+    if (_keyboardOverlayOpen) {
+      setState(() => _keyboardOverlayOpen = false);
     }
   }
 
@@ -257,7 +289,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   CouchStatusBar(
                     controller: widget.controller,
                     editMode: _editMode,
-                    keyboardActive: _keyboardActive,
+                    keyboardActive: _keyboardOverlayOpen,
                     onOpenSettings: _openSettings,
                     onOpenEditor: _toggleEditMode,
                     onOpenTextInput: _openTextInputSheet,
@@ -456,6 +488,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             },
           ),
         ),
+        if (_keyboardOverlayOpen)
+          VirtualKeyboardOverlay(
+            activeTab: _keyboardTab,
+            onSelectTab: _selectVirtualKeyboardTab,
+            onClose: _closeVirtualKeyboard,
+            onTriggerKey: widget.controller.triggerAction,
+          ),
         ],
       ),
     );

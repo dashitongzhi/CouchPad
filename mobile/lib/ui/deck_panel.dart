@@ -723,7 +723,7 @@ class _DeckPanelState extends State<DeckPanel> {
               h: tile.h,
               enabled: widget.controller.isConnected,
               recordingActive:
-                  widget.controller.isPhoneVoiceRecording &&
+                  widget.controller.isVoiceActive &&
                   item.id == 'voice_input',
               holdToTrigger:
                   item.id == 'voice_input' &&
@@ -974,7 +974,7 @@ class _DeckPanelState extends State<DeckPanel> {
               h: 1,
               enabled: widget.controller.isConnected,
               recordingActive:
-                  widget.controller.isPhoneVoiceRecording &&
+                  widget.controller.isVoiceActive &&
                   item.id == 'voice_input',
               onTap: () {
                 HapticFeedback.lightImpact();

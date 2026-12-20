@@ -90,6 +90,9 @@ IconData mapCouchIcon(String name) {
       return LucideIcons.x;
     case 'copy':
       return LucideIcons.copy;
+    case 'check-square':
+    case 'select-all':
+      return LucideIcons.squareCheckBig;
     case 'scissors':
       return LucideIcons.scissors;
     case 'save':

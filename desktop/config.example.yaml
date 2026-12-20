@@ -91,7 +91,7 @@ groups:
 
       - id: select_all
         label: 全选
-        icon: maximize
+        icon: check-square
         accent: cyan
         action:
           type: hotkey

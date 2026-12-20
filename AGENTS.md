@@ -24,4 +24,4 @@
 
 ## 可用图标名（`icon`）
 
-`mic`, `waveform`, `grid`, `maximize`, `monitor`, `command`, `octagon-x`, `file-search`, `panel-left`, `square-terminal`, `bug`, `github`, `globe`, `book-open`, `layers`, `arrow-left`, `arrow-right`, `arrow-up`, `arrow-down`, `x`, `copy`, `scissors`, `save`, `plus`, `clipboard`, `terminal`, `play`, `pause`, `skip-forward`, `skip-back`, `volume-2`, `volume-1`, `volume-x`, `sun`, `moon`, `lock`, `code`, `folder`, `camera`, `undo`, `redo`, `eye-off`, `power`, `keyboard`, `search`, `refresh`, `settings`, `zap`
+`mic`, `waveform`, `grid`, `maximize`, `monitor`, `command`, `octagon-x`, `file-search`, `panel-left`, `square-terminal`, `bug`, `github`, `globe`, `book-open`, `layers`, `arrow-left`, `arrow-right`, `arrow-up`, `arrow-down`, `x`, `copy`, `check-square`, `scissors`, `save`, `plus`, `clipboard`, `terminal`, `play`, `pause`, `skip-forward`, `skip-back`, `volume-2`, `volume-1`, `volume-x`, `sun`, `moon`, `lock`, `code`, `folder`, `camera`, `undo`, `redo`, `eye-off`, `power`, `keyboard`, `search`, `refresh`, `settings`, `zap`

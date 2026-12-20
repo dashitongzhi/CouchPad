@@ -654,10 +654,18 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     guard isOpen, isComputerMode else { return }
     isComputerMode = false
     updateTabAppearance()
-    resetSentinel()
-    UIView.performWithoutAnimation {
-      hiddenField.inputView = nil
+    hiddenField.inputView = nil
+    if hiddenField.isFirstResponder {
+      // Do not mutate text/selection before reloadInputViews(): third-party iOS
+      // Keyboard Extensions (XPC remote views) can stall rendering if text changes mid-swap.
       hiddenField.reloadInputViews()
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.isOpen, !self.isComputerMode else { return }
+        self.resetSentinel()
+      }
+    } else {
+      resetSentinel()
+      hiddenField.becomeFirstResponder()
     }
   }
 
@@ -665,17 +673,20 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     guard isOpen, !isComputerMode else { return }
     isComputerMode = true
     updateTabAppearance()
-    // Rebuild UIInputView if the active mobile IME height changed (e.g. user switched IME)
-    // so UIKit never reuses a stale cached inputView height.
     if abs(builtComputerHeight - measuredImeBodyHeight) >= 0.5 {
       computerInputView = nil
       modButtons.removeAll()
       pageDots.removeAll()
     }
     let iv = ensureComputerInputView()
-    UIView.performWithoutAnimation {
+    if hiddenField.isFirstResponder {
+      UIView.performWithoutAnimation {
+        hiddenField.inputView = iv
+        hiddenField.reloadInputViews()
+      }
+    } else {
       hiddenField.inputView = iv
-      hiddenField.reloadInputViews()
+      hiddenField.becomeFirstResponder()
     }
   }
 

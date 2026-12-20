@@ -735,8 +735,18 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
   // MARK: - Accessory Bar ([输入法 | 电脑键盘 | ⊗])
 
   private func buildAccessoryBar() -> UIView {
+    let barColor = UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
     let bar = UIView(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: accessoryHeight))
-    bar.backgroundColor = UIColor(red: 0x23/255, green: 0x25/255, blue: 0x2A/255, alpha: 1)
+    bar.backgroundColor = barColor
+    bar.clipsToBounds = false
+
+    // Extend a matching opaque skirt below the accessory bar to seamlessly fill
+    // the corner gaps above iOS's rounded keyboard without exposing the background.
+    let cornerFillSkirt = UIView()
+    cornerFillSkirt.backgroundColor = barColor
+    cornerFillSkirt.isUserInteractionEnabled = false
+    cornerFillSkirt.translatesAutoresizingMaskIntoConstraints = false
+    bar.addSubview(cornerFillSkirt)
 
     let topBorder = UIView()
     topBorder.backgroundColor = UIColor(red: 0x34/255, green: 0x37/255, blue: 0x3F/255, alpha: 1)
@@ -744,7 +754,7 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     bar.addSubview(topBorder)
 
     let imeBtn = UIButton(type: .system)
-    imeBtn.setTitle("输入法", for: .normal)
+    imeBtn.setTitle("手机键盘", for: .normal)
     imeBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
     imeBtn.addTarget(self, action: #selector(onTapImeTab), for: .touchUpInside)
     imeBtn.translatesAutoresizingMaskIntoConstraints = false
@@ -784,6 +794,11 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     bar.addSubview(closeBtn)
 
     NSLayoutConstraint.activate([
+      cornerFillSkirt.topAnchor.constraint(equalTo: bar.bottomAnchor),
+      cornerFillSkirt.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+      cornerFillSkirt.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+      cornerFillSkirt.heightAnchor.constraint(equalToConstant: 28),
+
       topBorder.topAnchor.constraint(equalTo: bar.topAnchor),
       topBorder.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
       topBorder.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
@@ -806,7 +821,7 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
 
       imeLine.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -4),
       imeLine.centerXAnchor.constraint(equalTo: imeBtn.centerXAnchor),
-      imeLine.widthAnchor.constraint(equalToConstant: 48),
+      imeLine.widthAnchor.constraint(equalToConstant: 56),
       imeLine.heightAnchor.constraint(equalToConstant: 2.2),
 
       compLine.bottomAnchor.constraint(equalTo: bar.bottomAnchor, constant: -4),

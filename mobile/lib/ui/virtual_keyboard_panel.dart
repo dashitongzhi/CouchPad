@@ -216,7 +216,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
         children: [
           Expanded(
             child: _headerTabButton(
-              label: '输入法',
+              label: '手机键盘',
               active: isIme,
               onTap: () => widget.onSelectTab(VirtualKeyboardTab.ime),
             ),

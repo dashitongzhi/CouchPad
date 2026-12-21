@@ -8,20 +8,109 @@ use tracing::{info, warn};
 
 const MDNS_SERVICE_TYPE: &str = "_lazydeck._tcp.local.";
 
+pub struct MdnsAdvertiser {
+    mdns: ServiceDaemon,
+    port: u16,
+    instance_name: String,
+    host_fqdn: String,
+    last_ip: Option<Ipv4Addr>,
+}
+
+impl MdnsAdvertiser {
+    pub fn start(port: u16, advertise_ip: Option<Ipv4Addr>) -> Result<Self> {
+        let mdns = ServiceDaemon::new()?;
+        let host = hostname::get()
+            .ok()
+            .and_then(|h| h.into_string().ok())
+            .unwrap_or_else(|| "lazydeck-host".to_string());
+        let instance_name = format!("LazyDeck-{}", host.split('.').next().unwrap_or("Host"));
+        let host_fqdn = format!("{}.local.", host.trim_end_matches(".local"));
+
+        let mut adv = Self {
+            mdns,
+            port,
+            instance_name,
+            host_fqdn,
+            last_ip: None,
+        };
+        adv.register(advertise_ip)?;
+        Ok(adv)
+    }
+
+    pub fn update_ip(&mut self, advertise_ip: Option<Ipv4Addr>) -> Result<bool> {
+        if advertise_ip == self.last_ip {
+            return Ok(false);
+        }
+        let prev = self.last_ip;
+        self.register(advertise_ip)?;
+        info!(
+            service = MDNS_SERVICE_TYPE,
+            instance = %self.instance_name,
+            prev_ip = ?prev,
+            new_ip = ?advertise_ip,
+            port = self.port,
+            "mDNS re-advertised after LAN IP change"
+        );
+        Ok(true)
+    }
+
+    fn register(&mut self, advertise_ip: Option<Ipv4Addr>) -> Result<()> {
+        let service_info = if let Some(ip) = advertise_ip {
+            ServiceInfo::new(
+                MDNS_SERVICE_TYPE,
+                &self.instance_name,
+                &self.host_fqdn,
+                ip.to_string(),
+                self.port,
+                None,
+            )?
+        } else {
+            ServiceInfo::new(
+                MDNS_SERVICE_TYPE,
+                &self.instance_name,
+                &self.host_fqdn,
+                "",
+                self.port,
+                None,
+            )?
+            .enable_addr_auto()
+        };
+
+        self.mdns.register(service_info)?;
+        self.last_ip = advertise_ip;
+        Ok(())
+    }
+}
+
 pub async fn spawn_lan_listener(
     port: u16,
     enable_mdns: bool,
     advertise_ip: Option<Ipv4Addr>,
     tx: mpsc::Sender<IncomingConnection>,
-) -> Result<()> {
+) -> Result<Option<MdnsAdvertiser>> {
     let listener = TcpListener::bind(("0.0.0.0", port)).await?;
     info!(port, advertise_ip = ?advertise_ip, "LAN TCP listener ready");
 
-    if enable_mdns {
-        if let Err(err) = start_mdns(port, advertise_ip) {
-            warn!(?err, "mDNS advertisement failed (LAN direct IP still works)");
+    let advertiser = if enable_mdns {
+        match MdnsAdvertiser::start(port, advertise_ip) {
+            Ok(adv) => {
+                info!(
+                    service = MDNS_SERVICE_TYPE,
+                    instance = %adv.instance_name,
+                    ip = ?advertise_ip,
+                    port,
+                    "mDNS advertised"
+                );
+                Some(adv)
+            }
+            Err(err) => {
+                warn!(?err, "mDNS advertisement failed (LAN direct IP still works)");
+                None
+            }
         }
-    }
+    } else {
+        None
+    };
 
     tokio::spawn(async move {
         loop {
@@ -51,48 +140,5 @@ pub async fn spawn_lan_listener(
         }
     });
 
-    Ok(())
-}
-
-fn start_mdns(port: u16, advertise_ip: Option<Ipv4Addr>) -> Result<()> {
-    let mdns = ServiceDaemon::new()?;
-    let host = hostname::get()
-        .ok()
-        .and_then(|h| h.into_string().ok())
-        .unwrap_or_else(|| "lazydeck-host".to_string());
-    let instance_name = format!("LazyDeck-{}", host.split('.').next().unwrap_or("Host"));
-    let host_fqdn = format!("{}.local.", host.trim_end_matches(".local"));
-
-    let service_info = if let Some(ip) = advertise_ip {
-        ServiceInfo::new(
-            MDNS_SERVICE_TYPE,
-            &instance_name,
-            &host_fqdn,
-            ip.to_string(),
-            port,
-            None,
-        )?
-    } else {
-        ServiceInfo::new(
-            MDNS_SERVICE_TYPE,
-            &instance_name,
-            &host_fqdn,
-            "",
-            port,
-            None,
-        )?
-        .enable_addr_auto()
-    };
-
-    mdns.register(service_info)?;
-    // Keep daemon alive for process lifetime
-    std::mem::forget(mdns);
-    info!(
-        service = MDNS_SERVICE_TYPE,
-        instance = %instance_name,
-        ip = ?advertise_ip,
-        port,
-        "mDNS advertised"
-    );
-    Ok(())
+    Ok(advertiser)
 }

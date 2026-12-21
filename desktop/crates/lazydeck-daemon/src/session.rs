@@ -14,6 +14,7 @@ use tokio::sync::watch;
 use tracing::{debug, info, warn};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(6);
+const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 static ACTIVE_SESSIONS: AtomicUsize = AtomicUsize::new(0);
 
 struct SessionCounterGuard;
@@ -136,14 +137,20 @@ async fn run_session(
     let (mut reader, mut writer) = tokio::io::split(&mut conn.stream);
     // Preserve partial frames while hot reloads interleave with fragmented input.
     let mut next_frame = Box::pin(read_frame(&mut reader));
+    let idle_sleep = tokio::time::sleep(SESSION_IDLE_TIMEOUT);
+    tokio::pin!(idle_sleep);
     loop {
         tokio::select! {
+            _ = &mut idle_sleep => {
+                anyhow::bail!("session idle timeout ({}s)", SESSION_IDLE_TIMEOUT.as_secs());
+            }
             read_res = &mut next_frame => {
                 drop(next_frame);
                 next_frame = Box::pin(read_frame(&mut reader));
                 let Some(frame) = read_res? else {
                     return Ok(());
                 };
+                idle_sleep.as_mut().reset(tokio::time::Instant::now() + SESSION_IDLE_TIMEOUT);
                 match frame {
                     Frame::MouseMove { dx, dy } => {
                         if let Err(err) = input.mouse_move(dx, dy) {

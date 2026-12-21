@@ -18,6 +18,10 @@ final class AwdlBridge {
     func start() throws {
         let tcpOpts = NWProtocolTCP.Options()
         tcpOpts.noDelay = true
+        tcpOpts.enableKeepalive = true
+        tcpOpts.keepaliveIdle = 10
+        tcpOpts.keepaliveInterval = 3
+        tcpOpts.keepaliveCount = 3
         let params = NWParameters(tls: nil, tcp: tcpOpts)
         params.includePeerToPeer = true
 
@@ -55,38 +59,65 @@ final class AwdlBridge {
         }
         let outbound = NWConnection(host: "127.0.0.1", port: port, using: localParams)
 
+        var closed = false
+        var wasViable = false
+        var unviableWork: DispatchWorkItem?
+        let closeBoth = {
+            if closed { return }
+            closed = true
+            unviableWork?.cancel()
+            unviableWork = nil
+            inbound.cancel()
+            outbound.cancel()
+        }
+
+        inbound.viabilityUpdateHandler = { [weak self] isViable in
+            guard let self else { return }
+            if isViable {
+                wasViable = true
+                unviableWork?.cancel()
+                unviableWork = nil
+            } else if wasViable && !closed {
+                unviableWork?.cancel()
+                let work = DispatchWorkItem {
+                    fputs("[AWDL] inbound link non-viable for 2s; closing bridge stream\n", stderr)
+                    closeBoth()
+                }
+                unviableWork = work
+                self.queue.asyncAfter(deadline: .now() + 2.0, execute: work)
+            }
+        }
+
         inbound.stateUpdateHandler = { state in
-            if case .failed = state { outbound.cancel() }
-            if case .cancelled = state { outbound.cancel() }
+            if case .failed = state { closeBoth() }
+            if case .cancelled = state { closeBoth() }
         }
         outbound.stateUpdateHandler = { state in
-            if case .failed = state { inbound.cancel() }
-            if case .cancelled = state { inbound.cancel() }
+            if case .failed = state { closeBoth() }
+            if case .cancelled = state { closeBoth() }
         }
 
         inbound.start(queue: queue)
         outbound.start(queue: queue)
 
-        pump(from: inbound, to: outbound)
-        pump(from: outbound, to: inbound)
+        pump(from: inbound, to: outbound, closeBoth: closeBoth)
+        pump(from: outbound, to: inbound, closeBoth: closeBoth)
     }
 
-    private func pump(from src: NWConnection, to dst: NWConnection) {
+    private func pump(from src: NWConnection, to dst: NWConnection, closeBoth: @escaping () -> Void) {
         src.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             if let data = data, !data.isEmpty {
                 dst.send(content: data, completion: .contentProcessed { sendErr in
                     if sendErr != nil {
-                        src.cancel()
-                        dst.cancel()
+                        closeBoth()
                     }
                 })
             }
             if isComplete || error != nil {
-                src.cancel()
-                dst.cancel()
+                closeBoth()
                 return
             }
-            self?.pump(from: src, to: dst)
+            self?.pump(from: src, to: dst, closeBoth: closeBoth)
         }
     }
 }

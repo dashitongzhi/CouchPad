@@ -175,13 +175,26 @@ async fn main() -> Result<()> {
 
     let (conn_tx, mut conn_rx) = mpsc::channel(32);
 
-    spawn_lan_listener(
+    if let Some(mut mdns_adv) = spawn_lan_listener(
         cfg.server.lan_port,
         cfg.server.enable_mdns && !cli.no_mdns,
         detected_lan_v4,
         conn_tx.clone(),
     )
-    .await?;
+    .await?
+    {
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(10));
+            ticker.tick().await;
+            loop {
+                ticker.tick().await;
+                let current_ip = detect_lan_ipv4();
+                if let Err(err) = mdns_adv.update_ip(current_ip) {
+                    warn!(?err, ?current_ip, "mDNS IP refresh failed");
+                }
+            }
+        });
+    }
 
     if cfg.server.enable_usbmux && !cli.no_usb {
         spawn_usbmux_watcher(cfg.server.usb_mobile_port, conn_tx.clone());

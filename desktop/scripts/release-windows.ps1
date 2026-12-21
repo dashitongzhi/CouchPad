@@ -7,12 +7,12 @@ if (!(Test-Path -LiteralPath $csc)) {
 }
 Push-Location -LiteralPath $desktop
 try {
-    cargo build --locked --release --target-dir target -p loaf-daemon
+    cargo build --locked --release --target-dir target -p lazydeck-daemon
     if ($LASTEXITCODE -ne 0) { throw "Cargo build failed ($LASTEXITCODE)" }
     New-Item -ItemType Directory -Force -Path $out | Out-Null
-    & $csc /nologo /target:winexe /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$out\Loaf.exe" scripts\Tray.cs
+    & $csc /nologo /target:winexe /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$out\LazyDeck.exe" scripts\Tray.cs
     if ($LASTEXITCODE -ne 0) { throw "Tray build failed ($LASTEXITCODE)" }
-    Copy-Item -LiteralPath 'target\release\loaf-daemon.exe' -Destination $out -Force
+    Copy-Item -LiteralPath 'target\release\lazydeck-daemon.exe' -Destination $out -Force
     Write-Output $out
 } finally {
     Pop-Location

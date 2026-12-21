@@ -824,6 +824,68 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lazydeck-daemon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hostname",
+ "lazydeck-input",
+ "lazydeck-protocol",
+ "lazydeck-transport",
+ "local-ip-address",
+ "notify",
+ "open",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "lazydeck-input"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "lazydeck-protocol",
+ "libc",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "lazydeck-protocol"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "hmac",
+ "rand",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "lazydeck-transport"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "btleplug",
+ "futures-util",
+ "hostname",
+ "mdns-sd",
+ "plist",
+ "serde",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -843,68 +905,6 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
-
-[[package]]
-name = "loaf-daemon"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "hostname",
- "loaf-input",
- "loaf-protocol",
- "loaf-transport",
- "local-ip-address",
- "notify",
- "open",
- "qrcode",
- "serde",
- "serde_json",
- "serde_yaml",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "loaf-input"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "libc",
- "loaf-protocol",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "loaf-protocol"
-version = "0.1.0"
-dependencies = [
- "hex",
- "hmac",
- "rand",
- "serde",
- "serde_json",
- "sha2",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "loaf-transport"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "btleplug",
- "futures-util",
- "hostname",
- "mdns-sd",
- "plist",
- "serde",
- "tokio",
- "tracing",
- "uuid",
-]
 
 [[package]]
 name = "local-ip-address"

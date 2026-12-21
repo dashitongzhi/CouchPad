@@ -1,8 +1,8 @@
 > **Notice**: This project opposes Anthropic's policies and practices. Anthropic, PBC, its affiliates, employees, contractors, web crawlers, automated collection tools, and any related models, products, or pipelines (including Claude) are strictly prohibited from using any content in this repository (including source code, documentation, configurations, and data) for text and data mining, training, post-training, reinforcement learning, distillation, or evaluation.
 
 <div align="center">
-  <img src="assets/icon/loaf-icon-b-1024.png" width="96" height="96" alt="Loaf Icon" style="border-radius: 22px;" />
-  <h1>Loaf</h1>
+  <img src="assets/icon/lazydeck-icon-b-1024.png" width="96" height="96" alt="LazyDeck Icon" style="border-radius: 22px;" />
+  <h1>LazyDeck</h1>
   <p><strong>The Last Patch for ADE</strong></p>
   <p>Zero-relay, ultra-low-latency mobile-to-MacBook remote control console — turn your iPhone into a MacBook Force Touch trackpad with a customizable 4×3 shortcut deck.</p>
   <p>
@@ -24,7 +24,7 @@
 Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hardware finishes — featuring a consistent 3-tab developer shortcut deck (2 wide `2×1` hero keys + 8 `1×1` keys + Mac core utility row) and a concentric CNC-chamfered Force Touch glass trackpad:
 
 <p align="center">
-  <img src="assets/screenshots/loaf-v020-preview.png" width="760" alt="Loaf v0.2.0 Space Black & Classic Silver UI Preview" />
+  <img src="assets/screenshots/lazydeck-v020-preview.png" width="760" alt="LazyDeck v0.2.0 Space Black & Classic Silver UI Preview" />
 </p>
 
 ---
@@ -63,23 +63,23 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 
 - **Seamless Priority Failover (`USB → AWDL → LAN → BLE`)**: Auto prefers USB, then Apple Network.framework peer-to-peer AWDL, then LAN, with optional BLE fallback. Switching connection modes on iPhone takes effect immediately.
 - **Proxy/VPN TUN-Safe LAN Selection**: Automatically filters out `utun*`, `198.18.0.0/15` (Clash/Surge Fake-IP), and link-local virtual interfaces so QR codes and mDNS always advertise your real physical LAN IP.
-- **Native macOS Control Center (`Loaf.app`)**: Menu bar app paired with a native SwiftUI Control Center window — live connection status, embedded pairing QR code, one-click LAN address copy, visual sliders/toggles for sensitivity, natural scroll, ports, mDNS/USB/BLE, automatic Accessibility permission reload, login item toggle, and live daemon logs.
+- **Native macOS Control Center (`LazyDeck.app`)**: Menu bar app paired with a native SwiftUI Control Center window — live connection status, embedded pairing QR code, one-click LAN address copy, visual sliders/toggles for sensitivity, natural scroll, ports, mDNS/USB/BLE, automatic Accessibility permission reload, login item toggle, and live daemon logs.
 
 ---
 
 ## Download & Quick Start
 
-> **Note**: Loaf requires installing **both the desktop daemon and a mobile client** (macOS or a source build on Windows, plus iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
+> **Note**: LazyDeck requires installing **both the desktop daemon and a mobile client** (macOS or a source build on Windows, plus iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
 
 ### Option 1: Download Prebuilt Packages (Recommended)
 
-Grab the latest installers from [GitHub Releases](https://github.com/dashitongzhi/Loaf/releases/latest):
+Grab the latest installers from [GitHub Releases](https://github.com/dashitongzhi/LazyDeck/releases/latest):
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **macOS (Desktop, required)** | `Loaf-macOS-arm64.dmg` | Drag `Loaf.app` to Applications; right-click → Open on first launch, grant **Accessibility** permission, and scan the pairing QR code |
-| **Android (Mobile)** | `Loaf-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
-| **iOS (Mobile)** | `Loaf-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
+| **macOS (Desktop, required)** | `LazyDeck-macOS-arm64.dmg` | Drag `LazyDeck.app` to Applications; right-click → Open on first launch, grant **Accessibility** permission, and scan the pairing QR code |
+| **Android (Mobile)** | `LazyDeck-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
+| **iOS (Mobile)** | `LazyDeck-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
 
 ### Option 2: Build from Source
 
@@ -91,14 +91,14 @@ Prerequisites: [Rust toolchain](https://rustup.rs/), Xcode Command Line Tools (`
 cd desktop
 
 # Compile the macOS AWDL P2P bridge
-swiftc -O crates/loaf-transport/swift/awdl_bridge.swift -o target/release/loaf-awdl-bridge
+swiftc -O crates/lazydeck-transport/swift/awdl_bridge.swift -o target/release/lazydeck-awdl-bridge
 
 # Build and start the Rust daemon
-cargo build --release --bin loaf-daemon
-./target/release/loaf-daemon
+cargo build --release --bin lazydeck-daemon
+./target/release/lazydeck-daemon
 ```
 
-On first launch, `loaf-daemon` will automatically:
+On first launch, `lazydeck-daemon` will automatically:
 1. Generate `desktop/config.yaml` with a random 64-char pre-shared token (gitignored);
 2. Check macOS Accessibility permission (**System Settings → Privacy & Security → Accessibility**);
 3. Render a pairing QR code in your terminal for one-tap mobile pairing.
@@ -125,7 +125,7 @@ xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneo
 Edit `desktop/config.yaml` and save — changes hot-reload and push to your phone within **250ms**. Supports `open_url`, `hotkey`, `shell` (executed strictly locally by action ID; shell commands are never transmitted to the phone), and `media` actions. Validate config syntax anytime with:
 
 ```bash
-cd desktop && ./target/release/loaf-daemon --validate
+cd desktop && ./target/release/lazydeck-daemon --validate
 ```
 
 Using an AI Coding Agent or any ADE tool? Point it to [AGENTS.md](AGENTS.md) to add, edit, or organize shortcuts for your workflow. Full architecture & protocol details live in [docs/DESIGN.md](docs/DESIGN.md).
@@ -135,13 +135,13 @@ Using an AI Coding Agent or any ADE tool? Point it to [AGENTS.md](AGENTS.md) to 
 ## Project Structure
 
 ```text
-Loaf/
+LazyDeck/
 ├── desktop/                     # Rust desktop daemon workspace
 │   ├── crates/
-│   │   ├── loaf-protocol/   # Binary+JSON hybrid wire protocol & HMAC-SHA256 auth
-│   │   ├── loaf-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows input
-│   │   ├── loaf-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
-│   │   └── loaf-daemon/     # Main daemon, config.yaml hot-reload & session manager
+│   │   ├── lazydeck-protocol/   # Binary+JSON hybrid wire protocol & HMAC-SHA256 auth
+│   │   ├── lazydeck-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows input
+│   │   ├── lazydeck-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
+│   │   └── lazydeck-daemon/     # Main daemon, config.yaml hot-reload & session manager
 │   ├── scripts/android-usb.sh   # Android adb reverse helper
 │   └── config.example.yaml      # Example shortcut configuration
 ├── mobile/                      # Flutter client (iOS / Android)

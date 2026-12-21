@@ -1,25 +1,25 @@
-# Loaf 桌面托盘与 Release 构建
+# LazyDeck 桌面托盘与 Release 构建
 
 从仓库根目录执行。两端都需要 Rust stable、Cargo 和对应系统的原生编译工具。脚本复用 `desktop/target`，按锁文件构建当前主机架构。重建前退出旧托盘。构建不会启动程序、注册登录项或打包个人配置。
 
 ## macOS 13+
 
-安装 Xcode Command Line Tools，运行 `./desktop/scripts/release-macos.sh`。将 `dist/macos/Loaf.app` 整体复制到“应用程序”后打开。菜单栏显示手柄图标，包内含守护进程和 AWDL 桥接程序。按系统提示授予所需的辅助功能、局域网和蓝牙权限。脚本仅做本机 ad hoc 签名，未做 Developer ID 签名或公证。
+安装 Xcode Command Line Tools，运行 `./desktop/scripts/release-macos.sh`。将 `dist/macos/LazyDeck.app` 整体复制到“应用程序”后打开。菜单栏显示手柄图标，包内含守护进程和 AWDL 桥接程序。按系统提示授予所需的辅助功能、局域网和蓝牙权限。脚本仅做本机 ad hoc 签名，未做 Developer ID 签名或公证。
 
 ## Windows 10/11
 
-使用 Rust MSVC 工具链、Visual Studio C++ Build Tools 和 .NET Framework 4.x 自带的 C# 编译器。在 PowerShell 中运行 `& .\desktop\scripts\release-windows.ps1`。将 `dist\windows` 中的 Loaf.exe 和 loaf-daemon.exe 放在同一固定目录，双击 Loaf.exe，右键通知区域的 Loaf 图标打开菜单。产物未签名。
+使用 Rust MSVC 工具链、Visual Studio C++ Build Tools 和 .NET Framework 4.x 自带的 C# 编译器。在 PowerShell 中运行 `& .\desktop\scripts\release-windows.ps1`。将 `dist\windows` 中的 LazyDeck.exe 和 lazydeck-daemon.exe 放在同一固定目录，双击 LazyDeck.exe，右键通知区域的 LazyDeck 图标打开菜单。产物未签名。
 
 Windows 端将任务总览、窗口切换、显示桌面和语音输入映射到 Win+Tab、Ctrl+Alt+Tab、Win+D 和 Win+H。三指左右切换虚拟桌面，搜索和查询打开 Windows 搜索。系统需要支持相应功能。Android 插线后授权 USB 调试，在 PowerShell 运行 `adb reverse tcp:19421 tcp:19420`，对应手机 USB 端口和电脑 LAN 端口。
 
-如果使用交叉编译测试包 `Loaf-Windows-x64.zip`，请完整解压，在同一目录双击 `build-tray.cmd` 生成 `Loaf.exe`，再打开它。该包包含 x64 守护进程、托盘源码和编译脚本，仅需 .NET Framework 4.x。脚本不启动服务、不设置自启。
+如果使用交叉编译测试包 `LazyDeck-Windows-x64.zip`，请完整解压，在同一目录双击 `build-tray.cmd` 生成 `LazyDeck.exe`，再打开它。该包包含 x64 守护进程、托盘源码和编译脚本，仅需 .NET Framework 4.x。脚本不启动服务、不设置自启。
 
 ## 日常使用
 
-- 启动托盘即启动它管理的服务。请先停止手动运行的旧实例，避免端口冲突。菜单显示子进程状态，异常退出后可查看退出码。停止服务会保留托盘，退出 Loaf 会一并停止子进程。Windows 停止操作直接结束该子进程。
-- “打开配置目录…”指向 macOS 的 `~/Library/Application Support/Loaf` 或 Windows 的 `%LOCALAPPDATA%\Loaf`。首次运行会创建 config.yaml。要沿用已有配对，请在首次启动前把原 config.yaml 放入该目录。文件含配对密钥，请勿分享。
-- 服务运行后，选择“显示配对二维码…”，用手机 Loaf 扫码，完成后关闭窗口。无需终端。二维码包含配对密钥，请勿分享、截图或录屏。托盘通过匿名管道读取守护进程 `--pairing-qr-only` 返回的 0/1 矩阵并在内存绘制，不保存图片或明文密钥副本。该模式只读已有配置，不启动监听。配对信息来自当前磁盘配置，修改端口或密钥后请重启服务再扫码。
-- “登录时启动”默认不注册。仅点击该项才会切换，再点一次可撤销。macOS 使用 SMAppService，若显示待批准，请在系统设置的登录项中确认。Windows 使用当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 LoafTray 值，系统禁用启动项时以系统设置为准。移动或卸载前先取消勾选。
+- 启动托盘即启动它管理的服务。请先停止手动运行的旧实例，避免端口冲突。菜单显示子进程状态，异常退出后可查看退出码。停止服务会保留托盘，退出 LazyDeck 会一并停止子进程。Windows 停止操作直接结束该子进程。
+- “打开配置目录…”指向 macOS 的 `~/Library/Application Support/LazyDeck` 或 Windows 的 `%LOCALAPPDATA%\LazyDeck`。首次运行会创建 config.yaml。要沿用已有配对，请在首次启动前把原 config.yaml 放入该目录。文件含配对密钥，请勿分享。
+- 服务运行后，选择“显示配对二维码…”，用手机 LazyDeck 扫码，完成后关闭窗口。无需终端。二维码包含配对密钥，请勿分享、截图或录屏。托盘通过匿名管道读取守护进程 `--pairing-qr-only` 返回的 0/1 矩阵并在内存绘制，不保存图片或明文密钥副本。该模式只读已有配置，不启动监听。配对信息来自当前磁盘配置，修改端口或密钥后请重启服务再扫码。
+- “登录时启动”默认不注册。仅点击该项才会切换，再点一次可撤销。macOS 使用 SMAppService，若显示待批准，请在系统设置的登录项中确认。Windows 使用当前用户的 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 LazyDeckTray 值，系统禁用启动项时以系统设置为准。移动或卸载前先取消勾选。
 
 ## 可选 BLE
 

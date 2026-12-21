@@ -1,4 +1,4 @@
-# Loaf 详细技术与实施方案
+# LazyDeck 详细技术与实施方案
 
 > **定位**：面向开发者的轻量级、超低延迟、**零公网中转**「手机遥控电脑」系统（躺姿单手操作），采用 **Rust 电脑端守护进程 + Flutter 跨端移动 App**，原生支持 **LAN 直连 / USB 插线 / AWDL 类 AirDrop / BLE 蓝牙** 四大本地与近场通道，彻底绕开路由器 AP 隔离。
 
@@ -75,7 +75,7 @@ flowchart TB
 ## 3. Monorepo 目录结构
 
 ```text
-/Users/kral/project/Loaf/
+/Users/kral/project/LazyDeck/
 ├── README.md
 ├── .gitignore
 ├── docs/
@@ -84,25 +84,25 @@ flowchart TB
 │   ├── Cargo.toml
 │   ├── config.example.yaml           # 示例配置文件（预置常用开发动作）
 │   └── crates/
-│       ├── loaf-protocol/        # 协议帧定义、编解码、HMAC 鉴权（纯逻辑，零 OS 依赖）
+│       ├── lazydeck-protocol/        # 协议帧定义、编解码、HMAC 鉴权（纯逻辑，零 OS 依赖）
 │       │   └── src/
 │       │       ├── lib.rs
 │       │       ├── frame.rs          # 二进制帧头 + 紧凑鼠标帧 + JSON 控制帧
 │       │       └── auth.rs           # Token / Challenge-Response 校验
-│       ├── loaf-input/           # 跨平台键鼠注入与权限检测
+│       ├── lazydeck-input/           # 跨平台键鼠注入与权限检测
 │       │   └── src/
 │       │       ├── lib.rs            # 统一 InputBackend trait
 │       │       ├── macos.rs          # Quartz CGEvent + AXIsProcessTrusted
 │       │       └── windows.rs        # Win32 SendInput + 虚拟键/扫描码映射
-│       ├── loaf-transport/       # 四大无中转传输通道实现
+│       ├── lazydeck-transport/       # 四大无中转传输通道实现
 │       │   ├── src/
 │       │   │   ├── lib.rs            # TransportConnection 统一抽象
-│       │   │   ├── lan.rs            # TCP Listener + mDNS (_loaf._tcp)
+│       │   │   ├── lan.rs            # TCP Listener + mDNS (_lazydeck._tcp)
 │       │   │   ├── usbmux.rs         # macOS Unix Socket / Win11 127.0.0.1:27015 plist 协议
 │       │   │   ├── awdl.rs           # macOS AWDL 桥接层 (Phase 2)
 │       │   │   └── ble.rs            # btleplug Central 客户端 (Phase 3)
 │       │   └── swift/                # macOS NWListener (includePeerToPeer=true) 薄封装 (Phase 2)
-│       └── loaf-daemon/          # 主程序入口：CLI、配置热重载、动作引擎、二维码打印
+│       └── lazydeck-daemon/          # 主程序入口：CLI、配置热重载、动作引擎、二维码打印
 │           └── src/
 │               ├── main.rs
 │               ├── config.rs         # YAML Schema、校验、notify 热重载
@@ -147,7 +147,7 @@ flowchart TB
 | 异步运行时 | `tokio` (`full`) | 统一管理 TCP、Unix Socket、定时心跳、子进程与文件监听 |
 | 配置与热重载 | `serde` + `serde_yaml` + `notify` | 解析 `config.yaml`，配合 200ms debounce 热重载，校验失败保留旧配置不崩溃 |
 | 鉴权与加密 | `hmac` + `sha2` + `rand` | 挑战-响应 Token 校验，避免明文 Token 裸传 |
-| 局域网发现 | `mdns-sd` | 纯 Rust 跨平台 mDNS，广播 `_loaf._tcp.local.` |
+| 局域网发现 | `mdns-sd` | 纯 Rust 跨平台 mDNS，广播 `_lazydeck._tcp.local.` |
 | USB 直连 | `plist` + `tokio::net::UnixStream` / `TcpStream` | 直连系统 `usbmuxd`，零第三方 C 库依赖，无需 MFi |
 | macOS 键鼠注入 | `core-graphics` + `core-foundation` + `objc2` / `libc` FFI | **不盲用 `enigo`**：直接调用 `CGEventCreateMouseEvent`、`CGEventCreateScrollWheelEvent(Pixel)` 及 `AXIsProcessTrusted()`，解决拖拽丢事件、多屏偏移与滚轮卡顿 |
 | Windows 键鼠注入 | `windows-sys` (`Win32_UI_Input_KeyboardAndMouse`) | 直调 Win32 `SendInput`，相对位移（`MOUSEEVENTF_MOVE`）与扫描码组合键最稳 |
@@ -221,7 +221,7 @@ flowchart TB
 | **4. BLE GATT 蓝牙** | **是** | 全平台（iOS/Android ↔ Mac/Win11） | 15–30 ms | **Phase 3** |
 
 ### 6.1 通道 1：LAN TCP 直连
-- Rust 监听 `0.0.0.0:19420`（端口可配），同时通过 `mdns-sd` 广播 `_loaf._tcp.local.`。
+- Rust 监听 `0.0.0.0:19420`（端口可配），同时通过 `mdns-sd` 广播 `_lazydeck._tcp.local.`。
 - Flutter 端支持：扫码配对、手动输入 IP:Port（含 Tailscale `100.x.x.x`）、iOS 使用 Bonjour 自动尝试附近服务。已配对的电脑可从记忆列表切换。
 - 所有 TCP Socket 强制设置 `TCP_NODELAY = true`（关闭 Nagle 算法，杜绝鼠标移动粘包延迟）。
 
@@ -238,10 +238,10 @@ flowchart TB
 ### 6.3 通道 3：AWDL 类 AirDrop 点对点无线（Phase 2）
 - **核心原理**：调用 Apple `Network.framework` 并设置 `NWParameters.tcp.includePeerToPeer = true`。允许系统使用点对点链路。最终路径由系统选择，AP 隔离下的可用性和延迟需要实测。
 - **iOS 侧（Flutter Swift Plugin）**：
-  - `Info.plist` 配置 `NSLocalNetworkUsageDescription` 与 `NSBonjourServices: ["_loaf._tcp"]`。
-  - `NWBrowser` 扫描 `_loaf._tcp` → `NWConnection` 建立 P2P 连接 → 通过 `MethodChannel` 发二进制帧、`EventChannel` 收二进制帧。
+  - `Info.plist` 配置 `NSLocalNetworkUsageDescription` 与 `NSBonjourServices: ["_lazydeck._tcp"]`。
+  - `NWBrowser` 扫描 `_lazydeck._tcp` → `NWConnection` 建立 P2P 连接 → 通过 `MethodChannel` 发二进制帧、`EventChannel` 收二进制帧。
 - **macOS 侧（Rust + 薄 Swift 静态库/子进程桥接）**：
-  - `NWListener` 广播 `_loaf._tcp`（`includePeerToPeer = true`），收到字节流直接桥接到 Rust `TransportManager`。
+  - `NWListener` 广播 `_lazydeck._tcp`（`includePeerToPeer = true`），收到字节流直接桥接到 Rust `TransportManager`。
 
 ### 6.4 通道 4：BLE GATT 蓝牙（Phase 3）
 - **关键架构决策（反向角色）**：
@@ -256,12 +256,12 @@ flowchart TB
 
 ### 7.1 跨平台键鼠注入（避坑细节）
 
-- **macOS（`loaf-input/src/macos.rs`）**：
-  - **权限自检**：启动时调用 `AXIsProcessTrusted()`。若返回 `false`，终端打印清晰中文引导（`系统设置 → 隐私与安全性 → 辅助功能` 勾选当前终端或 `loaf-daemon`），并给出 `open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"` 快捷打开命令。
+- **macOS（`lazydeck-input/src/macos.rs`）**：
+  - **权限自检**：启动时调用 `AXIsProcessTrusted()`。若返回 `false`，终端打印清晰中文引导（`系统设置 → 隐私与安全性 → 辅助功能` 勾选当前终端或 `lazydeck-daemon`），并给出 `open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"` 快捷打开命令。
   - **相对移动**：获取当前指针全局坐标 `CGEventGetLocation`，计算目标 `(x + dx, y + dy)` 并按所有活跃显示器联合包围盒（`CGGetActiveDisplayList` + `CGDisplayBounds`）做安全钳位，避免多显示器边缘卡死；同时写入 `kCGMouseEventDeltaX` / `kCGMouseEventDeltaY`。
   - **拖拽状态跟踪**：维护 `is_left_down: bool`；按下期间移动自动改发 `kCGEventLeftMouseDragged`（而非 `kCGEventMouseMoved`），确保窗口拖动、文本选中 100% 可靠。
   - **平滑滚轮**：调用 `CGEventCreateScrollWheelEvent2` 并指定 `kCGScrollEventUnitPixel`，手感接近 MacBook 原生触控板。
-- **Windows 11（`loaf-input/src/windows.rs`）**：
+- **Windows 11（`lazydeck-input/src/windows.rs`）**：
   - 启动时调用 `SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)`。
   - 鼠标移动/点击/滚动全部直调 `SendInput`（`INPUT_MOUSE` + `MOUSEEVENTF_MOVE` / `MOUSEEVENTF_WHEEL` / `MOUSEEVENTF_HWHEEL`）。
   - 快捷键组合直调 `SendInput`（`INPUT_KEYBOARD` + `VK_*` / 扫描码）。
@@ -443,10 +443,10 @@ stateDiagram-v2
 
 ### Phase 1：核心架构 + LAN 直连 + USB 插线（优先落地可用 MVP）
 1. 初始化 Git 仓库与 Monorepo 骨架（`desktop/` Cargo Workspace + `mobile/` Flutter 工程 + `.gitignore`）。
-2. 实现 `loaf-protocol`（二进制/JSON 帧编解码 + HMAC-SHA256 鉴权 + 单元测试）。
-3. 实现 `loaf-input`（macOS `CGEvent` + `AXIsProcessTrusted` 检测；Windows 11 `SendInput` 条件编译实现）。
-4. 实现 `loaf-transport` 中的 **LAN TCP + mDNS** 与 **USB `usbmuxd`**（macOS Unix Socket + Win11 `127.0.0.1:27015`）。
-5. 实现 `loaf-daemon`（`config.yaml` 解析 + `notify` 热重载 + 4 类动作执行 + 终端二维码打印）。
+2. 实现 `lazydeck-protocol`（二进制/JSON 帧编解码 + HMAC-SHA256 鉴权 + 单元测试）。
+3. 实现 `lazydeck-input`（macOS `CGEvent` + `AXIsProcessTrusted` 检测；Windows 11 `SendInput` 条件编译实现）。
+4. 实现 `lazydeck-transport` 中的 **LAN TCP + mDNS** 与 **USB `usbmuxd`**（macOS Unix Socket + Win11 `127.0.0.1:27015`）。
+5. 实现 `lazydeck-daemon`（`config.yaml` 解析 + `notify` 热重载 + 4 类动作执行 + 终端二维码打印）。
 6. 实现 Flutter App（3:2 深色 OLED UI + 底层 `Listener` 触控板状态机 + `wakelock_plus` + 扫码/手动配对 + LAN & USB 双通道）。
 7. **Phase 1 验收**：在 macOS 本机启动守护进程，iPhone 通过 **USB 数据线**（及局域网）连接，验证移动/点击/双击拖拽/双指滚轮、快捷键开网页/组合键/脚本、`config.yaml` 修改热重载。
 
@@ -467,7 +467,7 @@ stateDiagram-v2
 ## 10. 当前实现与平台路线边界
 
 当前产品核心聚焦 **macOS 电脑端 + iOS 手机端** 主力体验打磨：
-- **macOS 端**：提供原生菜单栏应用 `Loaf.app`（内置守护进程、AWDL 桥接、配对二维码内存绘制、辅助功能权限引导、实时会话状态与 `SMAppService` 登录自启），媒体键采用原生 `NSEvent` 系统硬件键注入，文本注入支持任意长度 UTF-16 无损分片，配置热重载支持符号链接追踪。
+- **macOS 端**：提供原生菜单栏应用 `LazyDeck.app`（内置守护进程、AWDL 桥接、配对二维码内存绘制、辅助功能权限引导、实时会话状态与 `SMAppService` 登录自启），媒体键采用原生 `NSEvent` 系统硬件键注入，文本注入支持任意长度 UTF-16 无损分片，配置热重载支持符号链接追踪。
 - **iOS 端**：默认自动模式按 `USB (usbmuxd) → AWDL 近场无线 (Network.framework includePeerToPeer) → LAN → BLE 备用` 优先级经挑战应答鉴权后无感切换，锁屏唤醒支持 650ms 快速探活重连；支持双模语音输入（自动标点、防丢字与取消）及顶部键盘直输 / 剪贴板一键发送。
 - **未来计划（Roadmap）**：Windows 10/11 与 Android 相关代码作为实验性跨平台预留保留在仓库中，后续独立排期完善成品打包、自动 USB 隧道与原生语音转写。
 

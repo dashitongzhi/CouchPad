@@ -584,9 +584,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
               child: CustomPaint(
                 foregroundPainter: _MacTrackpadChamferPainter(
                   shape: squircleShape,
-                  isSilver: LoafColors.current.brightness == Brightness.light,
+                  isSilver: LazyDeckColors.current.brightness == Brightness.light,
                   isDragging: isDragging,
-                  dragColor: LoafColors.orange,
+                  dragColor: LazyDeckColors.orange,
                 ),
                 child: Container(
                   width: double.infinity,
@@ -596,8 +596,8 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        LoafColors.trackpadGlassTop,
-                        LoafColors.trackpadGlassBottom,
+                        LazyDeckColors.trackpadGlassTop,
+                        LazyDeckColors.trackpadGlassBottom,
                       ],
                     ),
                   ),
@@ -613,11 +613,11 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               stops: const [0.0, 0.38, 0.72, 1.0],
                               colors: [
                                 Colors.white.withValues(
-                                  alpha: LoafColors.glassSheenOpacity,
+                                  alpha: LazyDeckColors.glassSheenOpacity,
                                 ),
                                 Colors.white.withValues(
                                   alpha:
-                                      LoafColors.current.brightness ==
+                                      LazyDeckColors.current.brightness ==
                                           Brightness.light
                                       ? 0.08
                                       : 0.018,
@@ -639,7 +639,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               colors: [
                                 Colors.white.withValues(
                                   alpha:
-                                      LoafColors.current.brightness ==
+                                      LazyDeckColors.current.brightness ==
                                           Brightness.light
                                       ? 0.10
                                       : 0.03,
@@ -663,7 +663,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.black.withValues(
-                                  alpha: LoafColors.glassRecessOpacity,
+                                  alpha: LazyDeckColors.glassRecessOpacity,
                                 ),
                                 Colors.transparent,
                               ],
@@ -676,7 +676,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                           child: Text(
                             '未连接电脑',
                             style: TextStyle(
-                              color: LoafColors.textMuted,
+                              color: LazyDeckColors.textMuted,
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
                             ),
@@ -699,16 +699,16 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: LoafColors.hudPillBg,
+                                      color: LazyDeckColors.hudPillBg,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
-                                        color: LoafColors.borderStrong,
+                                        color: LazyDeckColors.borderStrong,
                                       ),
                                     ),
                                     child: Text(
                                       _hudLabel!,
                                       style: TextStyle(
-                                        color: LoafColors.textPrimary,
+                                        color: LazyDeckColors.textPrimary,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         letterSpacing: 0.2,

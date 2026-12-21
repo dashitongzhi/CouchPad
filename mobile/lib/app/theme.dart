@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-enum LoafFinish { system, spaceBlack, silver }
+enum LazyDeckFinish { system, spaceBlack, silver }
 
-LoafFinish resolveLoafFinish(LoafFinish finish) {
-  if (finish != LoafFinish.system) return finish;
+LazyDeckFinish resolveLazyDeckFinish(LazyDeckFinish finish) {
+  if (finish != LazyDeckFinish.system) return finish;
   final b = WidgetsBinding.instance.platformDispatcher.platformBrightness;
-  return b == Brightness.light ? LoafFinish.silver : LoafFinish.spaceBlack;
+  return b == Brightness.light ? LazyDeckFinish.silver : LazyDeckFinish.spaceBlack;
 }
 
 /// Hardware finish color palette (Space Black & Classic Silver MacBook Pro).
-class LoafPalette {
+class LazyDeckPalette {
   final Brightness brightness;
   final Color bgCanvas;
   final Color chassisTop;
@@ -57,7 +57,7 @@ class LoafPalette {
   final Color appleRed;
   final Color orange;
 
-  const LoafPalette({
+  const LazyDeckPalette({
     required this.brightness,
     required this.bgCanvas,
     required this.chassisTop,
@@ -99,7 +99,7 @@ class LoafPalette {
     required this.orange,
   });
 
-  static const LoafPalette spaceBlack = LoafPalette(
+  static const LazyDeckPalette spaceBlack = LazyDeckPalette(
     brightness: Brightness.dark,
     bgCanvas: Color(0xFF1C1E20),
     chassisTop: Color(0xFF242628),
@@ -141,7 +141,7 @@ class LoafPalette {
     orange: Color(0xFFFF6933),
   );
 
-  static const LoafPalette silver = LoafPalette(
+  static const LazyDeckPalette silver = LazyDeckPalette(
     brightness: Brightness.light,
     bgCanvas: Color(0xFFCBCED1),
     chassisTop: Color(0xFFDDE0E2),
@@ -184,14 +184,14 @@ class LoafPalette {
   );
 }
 
-class LoafColors {
-  static LoafPalette current = LoafPalette.spaceBlack;
+class LazyDeckColors {
+  static LazyDeckPalette current = LazyDeckPalette.spaceBlack;
 
-  static void applyFinish(LoafFinish finish) {
-    final resolved = resolveLoafFinish(finish);
-    current = resolved == LoafFinish.silver
-        ? LoafPalette.silver
-        : LoafPalette.spaceBlack;
+  static void applyFinish(LazyDeckFinish finish) {
+    final resolved = resolveLazyDeckFinish(finish);
+    current = resolved == LazyDeckFinish.silver
+        ? LazyDeckPalette.silver
+        : LazyDeckPalette.spaceBlack;
   }
 
   static Color get bgCanvas => current.bgCanvas;
@@ -240,13 +240,13 @@ class LoafColors {
   static Color get orange => current.orange;
 }
 
-ShadThemeData buildLoafShadTheme(LoafFinish finish) {
-  final resolved = resolveLoafFinish(finish);
-  final p = resolved == LoafFinish.silver
-      ? LoafPalette.silver
-      : LoafPalette.spaceBlack;
+ShadThemeData buildLazyDeckShadTheme(LazyDeckFinish finish) {
+  final resolved = resolveLazyDeckFinish(finish);
+  final p = resolved == LazyDeckFinish.silver
+      ? LazyDeckPalette.silver
+      : LazyDeckPalette.spaceBlack;
 
-  if (resolved == LoafFinish.silver) {
+  if (resolved == LazyDeckFinish.silver) {
     return ShadThemeData(
       brightness: Brightness.light,
       colorScheme: ShadZincColorScheme.light(

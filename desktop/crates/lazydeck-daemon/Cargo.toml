@@ -1,0 +1,26 @@
+[package]
+name = "lazydeck-daemon"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "lazydeck-daemon"
+path = "src/main.rs"
+
+[dependencies]
+lazydeck-protocol = { path = "../lazydeck-protocol" }
+lazydeck-input = { path = "../lazydeck-input" }
+lazydeck-transport = { path = "../lazydeck-transport" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+notify = { workspace = true }
+open = { workspace = true }
+qrcode = { workspace = true }
+local-ip-address = { workspace = true }
+hostname = { workspace = true }
+clap = { workspace = true }

@@ -36,10 +36,10 @@ import UIKit
 }
 
 /// Native iOS AWDL (Apple Wireless Direct Link) client over Network.framework.
-/// Discovers `_loaf._tcp` with `includePeerToPeer = true` and streams binary frames
+/// Discovers `_lazydeck._tcp` with `includePeerToPeer = true` and streams binary frames
 /// to/from Flutter without going through the Wi-Fi router (bypasses AP isolation).
 final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
-  private let queue = DispatchQueue(label: "com.kral.loaf.ios.awdl", qos: .userInteractive)
+  private let queue = DispatchQueue(label: "com.kral.lazydeck.ios.awdl", qos: .userInteractive)
   private var browser: NWBrowser?
   private var connection: NWConnection?
   private var eventSink: FlutterEventSink?
@@ -48,7 +48,7 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
   private var targetHostName: String = ""
 
   func register(with messenger: FlutterBinaryMessenger) {
-    let method = FlutterMethodChannel(name: "com.kral.loaf/awdl", binaryMessenger: messenger)
+    let method = FlutterMethodChannel(name: "com.kral.lazydeck/awdl", binaryMessenger: messenger)
     method.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return }
       switch call.method {
@@ -71,7 +71,7 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
       }
     }
 
-    let events = FlutterEventChannel(name: "com.kral.loaf/awdl_events", binaryMessenger: messenger)
+    let events = FlutterEventChannel(name: "com.kral.lazydeck/awdl_events", binaryMessenger: messenger)
     events.setStreamHandler(self)
   }
 
@@ -100,7 +100,7 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
 
       let params = NWParameters()
       params.includePeerToPeer = true
-      let b = NWBrowser(for: .bonjour(type: "_loaf._tcp", domain: nil), using: params)
+      let b = NWBrowser(for: .bonjour(type: "_lazydeck._tcp", domain: nil), using: params)
 
       b.browseResultsChangedHandler = { [weak self, weak b] _, _ in
         guard let self, self.browser === b else { return }
@@ -125,12 +125,12 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
     let lower = desc.lowercased()
     let hint = targetHostName.lowercased()
     let matchesHost = !hint.isEmpty && lower.contains(hint)
-    let isAwdlBridge = lower.contains("loaf-awdl-")
+    let isAwdlBridge = lower.contains("lazydeck-awdl-")
     // Lower tuple sorts first:
     // 0: AWDL P2P bridge matching paired Mac name
     // 1: Any AWDL P2P bridge (works even under AP isolation)
     // 2: mDNS matching paired Mac name
-    // 3: Other _loaf._tcp endpoints
+    // 3: Other _lazydeck._tcp endpoints
     let rank: Int
     switch (isAwdlBridge, matchesHost) {
     case (true, true): rank = 0
@@ -244,7 +244,7 @@ final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
   private var isRecording: Bool = false
 
   func register(with messenger: FlutterBinaryMessenger) {
-    let method = FlutterMethodChannel(name: "com.kral.loaf/speech", binaryMessenger: messenger)
+    let method = FlutterMethodChannel(name: "com.kral.lazydeck/speech", binaryMessenger: messenger)
     method.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return }
       switch call.method {
@@ -262,7 +262,7 @@ final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
       }
     }
 
-    let events = FlutterEventChannel(name: "com.kral.loaf/speech_events", binaryMessenger: messenger)
+    let events = FlutterEventChannel(name: "com.kral.lazydeck/speech_events", binaryMessenger: messenger)
     events.setStreamHandler(self)
   }
 
@@ -392,7 +392,7 @@ final class BleChannelHandler: NSObject, FlutterStreamHandler, CBPeripheralManag
   private var blocked = false
 
   func register(with messenger: FlutterBinaryMessenger) {
-    let methods = FlutterMethodChannel(name: "com.kral.loaf/ble", binaryMessenger: messenger)
+    let methods = FlutterMethodChannel(name: "com.kral.lazydeck/ble", binaryMessenger: messenger)
     methods.setMethodCallHandler { call, result in
       switch call.method {
       case "start":
@@ -415,7 +415,7 @@ final class BleChannelHandler: NSObject, FlutterStreamHandler, CBPeripheralManag
       default: result(FlutterMethodNotImplemented)
       }
     }
-    FlutterEventChannel(name: "com.kral.loaf/ble_events", binaryMessenger: messenger)
+    FlutterEventChannel(name: "com.kral.lazydeck/ble_events", binaryMessenger: messenger)
       .setStreamHandler(self)
   }
 
@@ -573,7 +573,7 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
   private var pageDots: [UIView] = []
 
   func register(with messenger: FlutterBinaryMessenger) {
-    let method = FlutterMethodChannel(name: "com.kral.loaf/keyboard", binaryMessenger: messenger)
+    let method = FlutterMethodChannel(name: "com.kral.lazydeck/keyboard", binaryMessenger: messenger)
     method.setMethodCallHandler { [weak self] call, result in
       guard let self else { return }
       DispatchQueue.main.async {
@@ -593,7 +593,7 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
       }
     }
 
-    let events = FlutterEventChannel(name: "com.kral.loaf/keyboard_events", binaryMessenger: messenger)
+    let events = FlutterEventChannel(name: "com.kral.lazydeck/keyboard_events", binaryMessenger: messenger)
     events.setStreamHandler(self)
 
     NotificationCenter.default.addObserver(

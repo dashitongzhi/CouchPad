@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'package:loaf/protocol/frame.dart';
-import 'package:loaf/transport/loaf_client.dart';
+import 'package:lazydeck/protocol/frame.dart';
+import 'package:lazydeck/transport/lazydeck_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> until(bool Function() ready) async {
@@ -15,7 +15,7 @@ Future<void> until(bool Function() ready) async {
 
 void main() {
   late ServerSocket server;
-  late LoafClient client;
+  late LazyDeckClient client;
   late int usbPort;
   late List<Socket> peers;
   late List<String> hosts;
@@ -75,7 +75,7 @@ void main() {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     usbPort = probe.port;
     await probe.close();
-    client = LoafClient(
+    client = LazyDeckClient(
       onStatusChanged: (status, ch, detail) {
         if (status == ConnectionStatus.connected) connected.add(ch);
       },

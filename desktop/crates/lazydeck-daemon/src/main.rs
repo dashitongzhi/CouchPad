@@ -1,0 +1,345 @@
+mod actions;
+mod config;
+mod session;
+
+use anyhow::Result;
+use clap::Parser;
+use config::{load_or_init_config, spawn_config_watcher, ConfigSnapshot};
+use lazydeck_input::create_backend;
+use lazydeck_transport::{
+    awdl::spawn_awdl_bridge, ble::spawn_ble_central, lan::spawn_lan_listener,
+    usbmux::spawn_usbmux_watcher,
+};
+use qrcode::render::unicode;
+use qrcode::QrCode;
+use serde::Serialize;
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::{mpsc, watch};
+use tracing::{info, warn};
+
+#[derive(Parser, Debug)]
+#[command(name = "lazydeck-daemon", about = "LazyDeck zero-relay desktop daemon")]
+struct Cli {
+    /// Path to config.yaml
+    #[arg(short, long, default_value = "config.yaml")]
+    config: PathBuf,
+
+    /// Do not print pairing QR code in terminal
+    #[arg(long)]
+    no_qr: bool,
+
+    /// Emit only a binary-text QR matrix from an existing config and exit
+    #[arg(long, conflicts_with_all = ["validate", "no_qr", "network_info"])]
+    pairing_qr_only: bool,
+
+    /// Print detected LAN IP, ports, and host name as JSON (without token) and exit
+    #[arg(long, conflicts_with_all = ["validate", "no_qr", "pairing_qr_only"])]
+    network_info: bool,
+
+    /// Disable USB usbmuxd watcher
+    #[arg(long)]
+    no_usb: bool,
+
+    /// Scan for LazyDeck phones over Bluetooth LE
+    #[arg(long)]
+    ble: bool,
+
+    /// Disable mDNS advertisement
+    #[arg(long)]
+    no_mdns: bool,
+
+    /// Validate config.yaml and exit (useful for agents/scripts)
+    #[arg(long)]
+    validate: bool,
+}
+
+#[derive(Serialize)]
+struct PairingPayload<'a> {
+    host: &'a str,
+    port: u16,
+    #[serde(rename = "usbPort")]
+    usb_port: u16,
+    token: &'a str,
+    name: &'a str,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let cfg = if cli.validate {
+        let bytes = std::fs::read(&cli.config)
+            .map_err(|e| anyhow::anyhow!("failed to read {}: {}", cli.config.display(), e))?;
+        let cfg: config::AppConfig = serde_yaml::from_slice(&bytes)
+            .map_err(|e| anyhow::anyhow!("invalid YAML in {}: {}", cli.config.display(), e))?;
+        config::validate_config(&cfg)?;
+        cfg
+    } else if cli.pairing_qr_only || cli.network_info {
+        // Never initialize, rewrite, or report YAML details from helper subprocesses.
+        let cfg: config::AppConfig = std::fs::read(&cli.config)
+            .ok()
+            .and_then(|bytes| serde_yaml::from_slice(&bytes).ok())
+            .ok_or_else(|| anyhow::anyhow!("Cannot read pairing configuration"))?;
+        anyhow::ensure!(
+            !cfg.auth.token.trim().is_empty() && config::validate_config(&cfg).is_ok(),
+            "Invalid pairing configuration"
+        );
+        cfg
+    } else {
+        tracing_subscriber::fmt()
+            .with_env_filter(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+            )
+            .init();
+        load_or_init_config(&cli.config)?
+    };
+
+    if cli.validate {
+        let total_items: usize = cfg.groups.iter().map(|g| g.items.len()).sum();
+        println!(
+            "OK: {} valid ({} groups, {} actions)",
+            cli.config.display(),
+            cfg.groups.len(),
+            total_items
+        );
+        return Ok(());
+    }
+
+    let host_name = if !cfg.server.name.trim().is_empty() {
+        cfg.server.name.trim().to_string()
+    } else {
+        hostname::get()
+            .ok()
+            .and_then(|h| h.into_string().ok())
+            .map(|h| h.trim_end_matches(".local").to_string())
+            .unwrap_or_else(|| "LazyDeck-Host".to_string())
+    };
+
+    let detected_lan_v4 = detect_lan_ipv4();
+    let lan_ip = detected_lan_v4
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+
+    if cli.network_info {
+        let info = serde_json::json!({
+            "host": lan_ip,
+            "port": cfg.server.lan_port,
+            "usbPort": cfg.server.usb_mobile_port,
+            "name": host_name,
+        });
+        println!("{}", serde_json::to_string(&info)?);
+        return Ok(());
+    }
+
+    let pairing = PairingPayload {
+        host: &lan_ip,
+        port: cfg.server.lan_port,
+        usb_port: cfg.server.usb_mobile_port,
+        token: &cfg.auth.token,
+        name: &host_name,
+    };
+    if cli.pairing_qr_only {
+        let code = QrCode::new(serde_json::to_vec(&pairing)?)?;
+        let matrix = code
+            .render::<char>()
+            .quiet_zone(false)
+            .module_dimensions(1, 1)
+            .dark_color('1')
+            .light_color('0')
+            .build();
+        println!("{matrix}");
+        return Ok(());
+    }
+
+    let input = Arc::new(create_backend());
+    let perm = input.check_permissions();
+    if !perm.granted {
+        warn!("================ 权限提示 ================");
+        if let Some(msg) = perm.guidance {
+            for line in msg.lines() {
+                warn!("{}", line);
+            }
+        }
+        warn!("=========================================");
+    } else {
+        info!("OS input injection permissions verified");
+    }
+
+    print_banner(&pairing, !cli.no_qr);
+
+    let initial_snap = Arc::new(ConfigSnapshot::from_config(1, cfg.clone()));
+    let (cfg_tx, cfg_rx) = watch::channel(initial_snap);
+    spawn_config_watcher(cli.config.clone(), cfg_tx)?;
+
+    let (conn_tx, mut conn_rx) = mpsc::channel(32);
+
+    spawn_lan_listener(
+        cfg.server.lan_port,
+        cfg.server.enable_mdns && !cli.no_mdns,
+        detected_lan_v4,
+        conn_tx.clone(),
+    )
+    .await?;
+
+    if cfg.server.enable_usbmux && !cli.no_usb {
+        spawn_usbmux_watcher(cfg.server.usb_mobile_port, conn_tx.clone());
+    }
+
+    if cli.ble {
+        spawn_ble_central(conn_tx.clone());
+    }
+
+    // Keep AWDL P2P bridge child alive for daemon lifetime (auto-killed on drop)
+    let _awdl_child = spawn_awdl_bridge(cfg.server.lan_port, host_name.clone());
+
+    info!("LazyDeck daemon running. Press Ctrl+C to stop.");
+
+    loop {
+        tokio::select! {
+            Some(conn) = conn_rx.recv() => {
+                let input_clone = Arc::clone(&input);
+                let rx_clone = cfg_rx.clone();
+                let host_clone = host_name.clone();
+                tokio::spawn(async move {
+                    session::handle_session(conn, input_clone, rx_clone, host_clone).await;
+                });
+            }
+            _ = tokio::signal::ctrl_c() => {
+                info!("Ctrl+C received, shutting down LazyDeck daemon");
+                break;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn is_virtual_interface(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    const PREFIXES: &[&str] = &[
+        "lo", "utun", "tun", "tap", "ppp", "awdl", "llw", "bridge", "vmenet", "docker", "feth",
+        "gif", "stf", "anpi", "tailscale", "wg", "zt", "vboxnet", "vmnet",
+    ];
+    PREFIXES.iter().any(|p| lower.starts_with(p))
+}
+
+fn is_fake_ip_bench(v4: Ipv4Addr) -> bool {
+    let o = v4.octets();
+    // RFC 2544 benchmark range (198.18.0.0/15), commonly used by Clash/Mihomo/Surge TUN Fake-IP
+    o[0] == 198 && (o[1] == 18 || o[1] == 19)
+}
+
+fn is_cgnat(v4: Ipv4Addr) -> bool {
+    let o = v4.octets();
+    // RFC 6598 (100.64.0.0/10), commonly used by Tailscale/CGNAT
+    o[0] == 100 && (o[1] & 0b1100_0000) == 64
+}
+
+fn pick_best_lan_ipv4(ifaces: &[(String, IpAddr)]) -> Option<Ipv4Addr> {
+    let mut best: Option<(u8, String, Ipv4Addr)> = None;
+    for (name, ip) in ifaces {
+        let IpAddr::V4(v4) = *ip else { continue };
+        if v4.is_loopback() || v4.is_unspecified() || v4.is_link_local() || is_fake_ip_bench(v4) {
+            continue;
+        }
+        let virt = is_virtual_interface(name);
+        let rank: u8 = if !virt && name.eq_ignore_ascii_case("en0") && v4.is_private() {
+            0
+        } else if !virt && v4.is_private() {
+            1
+        } else if !virt && !is_cgnat(v4) {
+            2
+        } else if is_cgnat(v4) {
+            10
+        } else if v4.is_private() {
+            11
+        } else {
+            12
+        };
+        let replace = match &best {
+            None => true,
+            Some((best_rank, best_name, _)) => (rank, name.as_str()) < (*best_rank, best_name.as_str()),
+        };
+        if replace {
+            best = Some((rank, name.clone(), v4));
+        }
+    }
+    best.map(|(_, _, ip)| ip)
+}
+
+fn detect_lan_ipv4() -> Option<Ipv4Addr> {
+    if let Ok(ifaces) = local_ip_address::list_afinet_netifas() {
+        if let Some(ip) = pick_best_lan_ipv4(&ifaces) {
+            return Some(ip);
+        }
+    }
+    match local_ip_address::local_ip() {
+        Ok(IpAddr::V4(v4)) if !v4.is_loopback() && !v4.is_link_local() && !is_fake_ip_bench(v4) => {
+            Some(v4)
+        }
+        _ => None,
+    }
+}
+
+fn print_banner(payload: &PairingPayload<'_>, show_qr: bool) {
+    let host_name = payload.name;
+    let lan_ip = payload.host;
+    let lan_port = payload.port;
+    let usb_port = payload.usb_port;
+    println!("\n┌────────────────────────────────────────────────────┐");
+    println!("│               LazyDeck Desktop Daemon              │");
+    println!("├────────────────────────────────────────────────────┤");
+    println!("│ Host   : {:<41} │", host_name);
+    println!("│ LAN    : {:<41} │", format!("{}:{}", lan_ip, lan_port));
+    println!("│ USB    : iOS usbmuxd -> 127.0.0.1:{:<16} │", usb_port);
+    println!("└────────────────────────────────────────────────────┘");
+
+    if show_qr {
+        if let Ok(json) = serde_json::to_string(payload) {
+            if let Ok(code) = QrCode::new(json.as_bytes()) {
+                let rendered = code
+                    .render::<unicode::Dense1x2>()
+                    .dark_color(unicode::Dense1x2::Light)
+                    .light_color(unicode::Dense1x2::Dark)
+                    .quiet_zone(true)
+                    .build();
+                println!("使用 LazyDeck App 扫描下方二维码一键配对：\n{}\n", rendered);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefers_en0_private_ip_over_clash_tun_and_tailscale() {
+        let ifaces = vec![
+            ("lo0".into(), IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))),
+            ("utun4".into(), IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))),
+            ("utun5".into(), IpAddr::V4(Ipv4Addr::new(100, 106, 135, 39))),
+            ("en10".into(), IpAddr::V4(Ipv4Addr::new(169, 254, 47, 255))),
+            ("en0".into(), IpAddr::V4(Ipv4Addr::new(192, 168, 137, 244))),
+        ];
+        assert_eq!(
+            pick_best_lan_ipv4(&ifaces),
+            Some(Ipv4Addr::new(192, 168, 137, 244))
+        );
+    }
+
+    #[test]
+    fn falls_back_to_tailscale_when_no_lan_interface() {
+        let ifaces = vec![
+            ("lo0".into(), IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))),
+            ("utun4".into(), IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))),
+            ("utun5".into(), IpAddr::V4(Ipv4Addr::new(100, 106, 135, 39))),
+        ];
+        assert_eq!(
+            pick_best_lan_ipv4(&ifaces),
+            Some(Ipv4Addr::new(100, 106, 135, 39))
+        );
+    }
+}

@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="loaf"
+        android:label="lazydeck"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

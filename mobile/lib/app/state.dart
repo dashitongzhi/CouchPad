@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../protocol/models.dart';
-import '../transport/loaf_client.dart';
+import '../transport/lazydeck_client.dart';
 import '../utils/bento_grid.dart';
 import 'theme.dart';
 
@@ -14,12 +14,12 @@ enum VoiceInputSource { macMic, phoneMic }
 
 enum VoiceTriggerMode { tapToggle, holdToggle, holdKey }
 
-class LoafController extends ChangeNotifier {
+class LazyDeckController extends ChangeNotifier {
   static const MethodChannel _speechMethod = MethodChannel(
-    'com.kral.loaf/speech',
+    'com.kral.lazydeck/speech',
   );
   static const EventChannel _speechEvents = EventChannel(
-    'com.kral.loaf/speech_events',
+    'com.kral.lazydeck/speech_events',
   );
 
   static const _kHost = 'cp_host';
@@ -42,7 +42,7 @@ class LoafController extends ChangeNotifier {
   static const _kSavedDevices = 'cp_saved_devices_v1';
   static const _kImeHeight = 'cp_ime_height_v1';
 
-  late final LoafClient _client;
+  late final LazyDeckClient _client;
 
   String host = '';
   int lanPort = 19420;
@@ -60,7 +60,7 @@ class LoafController extends ChangeNotifier {
   double deckSplitRatio =
       0.54; // 0.30..0.72 draggable split between keyboard & trackpad
   double measuredImeHeight = 346.0;
-  LoafFinish finish = LoafFinish.spaceBlack;
+  LazyDeckFinish finish = LazyDeckFinish.spaceBlack;
   VoiceInputSource voiceSource = VoiceInputSource.macMic;
   VoiceTriggerMode voiceTriggerMode = VoiceTriggerMode.tapToggle;
   DateTime? _voiceHoldStartedAt;
@@ -94,8 +94,8 @@ class LoafController extends ChangeNotifier {
   bool lastToastIsError = false;
   int toastSeq = 0;
 
-  LoafController() {
-    _client = LoafClient(
+  LazyDeckController() {
+    _client = LazyDeckClient(
       onStatusChanged: (s, ch, detail) {
         if (activeChannel != ch) rttMs = null;
         status = s;
@@ -283,11 +283,11 @@ class LoafController extends ChangeNotifier {
     );
     final finishName = prefs.getString(_kFinish) ?? 'system';
     finish = switch (finishName) {
-      'silver' => LoafFinish.silver,
-      'spaceBlack' => LoafFinish.spaceBlack,
-      _ => LoafFinish.system,
+      'silver' => LazyDeckFinish.silver,
+      'spaceBlack' => LazyDeckFinish.spaceBlack,
+      _ => LazyDeckFinish.system,
     };
-    LoafColors.applyFinish(finish);
+    LazyDeckColors.applyFinish(finish);
     final vs = prefs.getString(_kVoiceSource) ?? 'macMic';
     voiceSource = vs == 'phoneMic'
         ? VoiceInputSource.phoneMic
@@ -538,23 +538,23 @@ class LoafController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setFinish(LoafFinish next) async {
+  Future<void> setFinish(LazyDeckFinish next) async {
     if (finish == next) return;
     finish = next;
-    LoafColors.applyFinish(next);
+    LazyDeckColors.applyFinish(next);
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     final raw = switch (next) {
-      LoafFinish.system => 'system',
-      LoafFinish.silver => 'silver',
-      LoafFinish.spaceBlack => 'spaceBlack',
+      LazyDeckFinish.system => 'system',
+      LazyDeckFinish.silver => 'silver',
+      LazyDeckFinish.spaceBlack => 'spaceBlack',
     };
     await prefs.setString(_kFinish, raw);
   }
 
   void onPlatformBrightnessChanged() {
-    if (finish == LoafFinish.system) {
-      LoafColors.applyFinish(LoafFinish.system);
+    if (finish == LazyDeckFinish.system) {
+      LazyDeckColors.applyFinish(LazyDeckFinish.system);
       notifyListeners();
     }
   }

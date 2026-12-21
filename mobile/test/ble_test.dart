@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'package:loaf/app/state.dart';
-import 'package:loaf/protocol/frame.dart';
-import 'package:loaf/transport/loaf_client.dart';
+import 'package:lazydeck/app/state.dart';
+import 'package:lazydeck/protocol/frame.dart';
+import 'package:lazydeck/transport/lazydeck_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,8 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('BLE starts on request and accepts a fragmented handshake', () async {
-    const channel = MethodChannel('com.kral.loaf/ble');
-    const events = EventChannel('com.kral.loaf/ble_events');
+    const channel = MethodChannel('com.kral.lazydeck/ble');
+    const events = EventChannel('com.kral.lazydeck/ble_events');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final sent = <int>[];
@@ -33,7 +33,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     }
 
-    final c = LoafClient(
+    final c = LazyDeckClient(
       onStatusChanged: (_, ch, msg) {},
       onRttUpdated: (_) {},
       onActionResult: (_, msg) {},
@@ -81,11 +81,11 @@ void main() {
           {'token': 'two'},
         ]),
       });
-      final c = LoafController();
+      final c = LazyDeckController();
       await c.init();
       await c.removeSavedDevice('one');
       c.dispose();
-      final next = LoafController();
+      final next = LazyDeckController();
       await next.init();
       expect(next.token, isEmpty);
       expect(next.savedDevices.single.token, 'two');

@@ -14,7 +14,7 @@ import 'touchpad_panel.dart';
 import 'virtual_keyboard_panel.dart';
 
 class RemotePage extends StatefulWidget {
-  final LoafController controller;
+  final LazyDeckController controller;
 
   const RemotePage({super.key, required this.controller});
 
@@ -24,9 +24,9 @@ class RemotePage extends StatefulWidget {
 
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   static const _kbdSentinel = '\u200B';
-  static const _nativeKbdMethod = MethodChannel('com.kral.loaf/keyboard');
+  static const _nativeKbdMethod = MethodChannel('com.kral.lazydeck/keyboard');
   static const _nativeKbdEvents = EventChannel(
-    'com.kral.loaf/keyboard_events',
+    'com.kral.lazydeck/keyboard_events',
   );
   StreamSubscription<dynamic>? _nativeKbdSub;
   int _lastToastSeq = 0;
@@ -218,10 +218,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isSilver = LoafColors.current.brightness == Brightness.light;
+    final isSilver = LazyDeckColors.current.brightness == Brightness.light;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: LoafColors.bgCanvas,
+      backgroundColor: LazyDeckColors.bgCanvas,
       body: Stack(
         children: [
           // Zero-footprint invisible live keyboard bridge: overlays native iOS keyboard
@@ -328,7 +328,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             builder: (context, _) {
               return Column(
                 children: [
-                  LoafStatusBar(
+                  LazyDeckStatusBar(
                     controller: widget.controller,
                     editMode: _editMode,
                     keyboardActive: _keyboardOverlayOpen,
@@ -345,10 +345,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: LoafColors.orange.withValues(alpha: 0.16),
+                          color: LazyDeckColors.orange.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: LoafColors.orange.withValues(alpha: 0.7),
+                            color: LazyDeckColors.orange.withValues(alpha: 0.7),
                           ),
                         ),
                         child: Row(
@@ -357,7 +357,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               width: 7,
                               height: 7,
                               decoration: BoxDecoration(
-                                color: LoafColors.orange,
+                                color: LazyDeckColors.orange,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -378,7 +378,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: LoafColors.textPrimary,
+                                    color: LazyDeckColors.textPrimary,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -400,7 +400,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                 child: Text(
                                   '取消',
                                   style: TextStyle(
-                                    color: LoafColors.textSecondary,
+                                    color: LazyDeckColors.textSecondary,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -420,7 +420,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: LoafColors.orange,
+                                  color: LazyDeckColors.orange,
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: const Text(
@@ -499,8 +499,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                   height: 4,
                                   decoration: BoxDecoration(
                                     color: _draggingSplit
-                                        ? LoafColors.appleBlue
-                                        : LoafColors.splitHandleColor,
+                                        ? LazyDeckColors.appleBlue
+                                        : LazyDeckColors.splitHandleColor,
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                 ),

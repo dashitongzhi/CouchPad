@@ -10,4 +10,4 @@ for port in "$desktop_port" "$phone_port"; do
   fi
 done
 adb reverse "tcp:$phone_port" "tcp:$desktop_port"
-echo "USB ready: phone $phone_port -> desktop $desktop_port. Select Auto or USB in Loaf."
+echo "USB ready: phone $phone_port -> desktop $desktop_port. Select Auto or USB in LazyDeck."

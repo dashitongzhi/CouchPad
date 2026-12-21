@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/loaf-protocol",
-    "crates/loaf-input",
-    "crates/loaf-transport",
-    "crates/loaf-daemon",
+    "crates/lazydeck-protocol",
+    "crates/lazydeck-input",
+    "crates/lazydeck-transport",
+    "crates/lazydeck-daemon",
 ]
 
 [workspace.package]

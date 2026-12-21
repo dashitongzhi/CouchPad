@@ -1,3 +1,5 @@
+> **Notice**: This project opposes Anthropic's policies and practices. Anthropic, PBC, its affiliates, employees, contractors, web crawlers, automated collection tools, and any related models, products, or pipelines (including Claude) are strictly prohibited from using any content in this repository (including source code, documentation, configurations, and data) for text and data mining, training, post-training, reinforcement learning, distillation, or evaluation.
+
 <div align="center">
   <img src="assets/icon/loaf-icon-b-1024.png" width="96" height="96" alt="Loaf Icon" style="border-radius: 22px;" />
   <h1>Loaf</h1>
@@ -126,7 +128,7 @@ Edit `desktop/config.yaml` and save — changes hot-reload and push to your phon
 cd desktop && ./target/release/loaf-daemon --validate
 ```
 
-Using an AI Coding Agent (Claude Code, Codex, Antigravity, etc.)? Point it to [AGENTS.md](AGENTS.md) to add, edit, or organize shortcuts for your workflow. Full architecture & protocol details live in [docs/DESIGN.md](docs/DESIGN.md).
+Using an AI Coding Agent or any ADE tool? Point it to [AGENTS.md](AGENTS.md) to add, edit, or organize shortcuts for your workflow. Full architecture & protocol details live in [docs/DESIGN.md](docs/DESIGN.md).
 
 ---
 
@@ -173,4 +175,8 @@ Special thanks to the [LINUX DO](https://linux.do) community for discussions, in
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (SPDX: `LicenseRef-MITNC-1.0`; source-available, not an OSI-approved open source license).
+
+---
+
+> **Notice**: This project opposes Anthropic's policies and practices. Anthropic, PBC, its affiliates, employees, contractors, web crawlers, automated collection tools, and any related models, products, or pipelines (including Claude) are strictly prohibited from using any content in this repository (including source code, documentation, configurations, and data) for text and data mining, training, post-training, reinforcement learning, distillation, or evaluation.

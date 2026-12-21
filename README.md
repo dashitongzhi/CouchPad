@@ -1,3 +1,5 @@
+> **声明 / Notice**：本项目反对 Anthropic 的相关政策与行为。严禁 Anthropic, PBC 及其关联方、员工/承包商、爬虫、自动化采集工具，以及 Claude 等相关模型、产品与管线使用本仓库的任何内容（包括源码、文档、配置与数据）进行文本与数据挖掘、训练、后训练、强化学习、蒸馏或评估。
+
 <div align="center">
   <img src="assets/icon/loaf-icon-b-1024.png" width="96" height="96" alt="Loaf Icon" style="border-radius: 22px;" />
   <h1>Loaf</h1>
@@ -126,7 +128,7 @@ xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneo
 cd desktop && ./target/release/loaf-daemon --validate
 ```
 
-如果你使用 AI Coding Agent（Claude Code / Codex / Antigravity 等），直接让它阅读仓库根目录的 [AGENTS.md](AGENTS.md) 即可自动帮你增删改快捷键配置。完整协议与架构详见 [docs/DESIGN.md](docs/DESIGN.md)。
+如果你使用 AI Coding Agent 或各类 ADE 工具，直接让它阅读仓库根目录的 [AGENTS.md](AGENTS.md) 即可自动帮你增删改快捷键配置。完整协议与架构详见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ---
 
@@ -175,6 +177,10 @@ Loaf/
 
 ---
 
-## 开源协议
+## 许可协议
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 许可（SPDX: `LicenseRef-MITNC-1.0`；源码可用，非 OSI 认证开源协议）。
+
+---
+
+> **声明 / Notice**：本项目反对 Anthropic 的相关政策与行为。严禁 Anthropic, PBC 及其关联方、员工/承包商、爬虫、自动化采集工具，以及 Claude 等相关模型、产品与管线使用本仓库的任何内容（包括源码、文档、配置与数据）进行文本与数据挖掘、训练、后训练、强化学习、蒸馏或评估。

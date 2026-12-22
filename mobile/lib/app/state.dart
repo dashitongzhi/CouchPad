@@ -65,8 +65,9 @@ class LazyDeckController extends ChangeNotifier {
   VoiceTriggerMode voiceTriggerMode = VoiceTriggerMode.tapToggle;
   DateTime? _voiceHoldStartedAt;
   String selectedMacAudioInput =
-      'system'; // 'system' or exact CoreAudio device name
+      'system'; // 'system' or exact desktop audio device label/id
   List<String> macAudioInputs = const [];
+  List<AudioInputDeviceModel> audioInputDevices = const [];
   bool isPhoneVoiceRecording = false;
   bool isMacVoiceActive = false;
   bool get isVoiceActive => isPhoneVoiceRecording || isMacVoiceActive;
@@ -110,6 +111,7 @@ class LazyDeckController extends ChangeNotifier {
       onConfigSync: (cfg) {
         groups = cfg.groups;
         macAudioInputs = cfg.audioInputs;
+        audioInputDevices = cfg.audioInputDevices;
         final isLiveUpdate =
             _lastConfigVersion > 0 && cfg.version > _lastConfigVersion;
         _lastConfigVersion = cfg.version;
@@ -143,8 +145,8 @@ class LazyDeckController extends ChangeNotifier {
         notifyListeners();
       },
       onActionResult: (ok, msg) {
-        if (!ok && msg.isNotEmpty) {
-          _emitToast(msg, isError: true);
+        if (msg.isNotEmpty) {
+          _emitToast(msg, isError: !ok);
         }
       },
       onHostIdentified: (detectedHost, detectedOs) {
@@ -423,6 +425,7 @@ class LazyDeckController extends ChangeNotifier {
       rttMs = null;
       groups = const [];
       macAudioInputs = const [];
+      audioInputDevices = const [];
       for (final key in [_kHost, _kHostName, _kToken]) {
         await prefs.remove(key);
       }
@@ -491,6 +494,7 @@ class LazyDeckController extends ChangeNotifier {
     if (this.token != token.trim()) {
       groups = const [];
       macAudioInputs = const [];
+      audioInputDevices = const [];
       status = ConnectionStatus.connecting;
       rttMs = null;
       await _client.stop();

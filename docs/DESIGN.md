@@ -469,6 +469,7 @@ stateDiagram-v2
 当前产品核心聚焦 **macOS 电脑端 + iOS 手机端** 主力体验打磨：
 - **macOS 端**：提供原生菜单栏应用 `LazyDeck.app`（内置守护进程、AWDL 桥接、配对二维码内存绘制、辅助功能权限引导、实时会话状态与 `SMAppService` 登录自启），媒体键采用原生 `NSEvent` 系统硬件键注入，文本注入支持任意长度 UTF-16 无损分片，配置热重载支持符号链接追踪。
 - **iOS 端**：默认自动模式按 `USB (usbmuxd) → AWDL 近场无线 (Network.framework includePeerToPeer) → LAN → BLE 备用` 优先级经挑战应答鉴权后无感切换，锁屏唤醒支持 650ms 快速探活重连；支持双模语音输入（自动标点、防丢字与取消）及顶部键盘直输 / 剪贴板一键发送。
-- **未来计划（Roadmap）**：Windows 10/11 与 Android 相关代码作为实验性跨平台预留保留在仓库中，后续独立排期完善成品打包、自动 USB 隧道与原生语音转写。
+- **Windows 10/11 端**：v0.3.0 已支持 Win32 `SendInput` 键鼠与原生系统快捷键映射、Core Audio（`MMDevice` / `IPolicyConfig`）麦克风输入设备枚举与自动回退切换、原生 C# 系统托盘应用（`LazyDeck.exe`）及 `release-windows.ps1` 一键 ZIP 成品打包。
+- **未来计划（Roadmap）**：Windows 代码签名与 MSI/Winget 安装器、跨平台图形控制中心，以及 Android 端的自动 USB 隧道与原生流式语音转写。
 
 本地回归运行 `cd mobile && flutter test` 和 `cd desktop && cargo test --locked --workspace`。

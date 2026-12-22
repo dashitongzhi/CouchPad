@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lazydeck/protocol/frame.dart';
+import 'package:lazydeck/protocol/models.dart';
 import 'package:lazydeck/utils/accel.dart';
 import 'package:lazydeck/utils/bento_grid.dart';
 
@@ -104,5 +105,31 @@ void main() {
     expect(resized, isNotNull);
     expect(resized![1].y, 1);
     expect(resized[1].h, 2);
+  });
+
+  test('ConfigSyncModel parses audio_inputs and structured audio_input_devices', () {
+    final model = ConfigSyncModel.fromJson({
+      'version': 2,
+      'default_sensitivity': 1.6,
+      'natural_scroll': false,
+      'groups': [],
+      'audio_inputs': ['USB Mic [0000aaaa]'],
+      'audio_input_devices': [
+        {
+          'id': '{0.0.1.00000000}.{11111111-aaaa-bbbb-cccc-00000000aaaa}',
+          'name': 'USB Mic',
+          'is_default': true,
+          'available': true,
+          'state': 'active',
+        },
+      ],
+    });
+    expect(model.version, 2);
+    expect(model.audioInputs, ['USB Mic [0000aaaa]']);
+    expect(model.audioInputDevices, hasLength(1));
+    expect(model.audioInputDevices.first.name, 'USB Mic');
+    expect(model.audioInputDevices.first.isDefault, isTrue);
+    expect(model.audioInputDevices.first.available, isTrue);
+    expect(model.audioInputDevices.first.state, 'active');
   });
 }

@@ -9,9 +9,9 @@
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
   <p>
-    <code>v0.2.0</code> ·
+    <code>v0.3.0</code> ·
     <code>iOS (Flutter + Swift Native)</code> ·
-    <code>macOS (Rust Daemon + SwiftUI Control Center)</code> ·
+    <code>macOS &amp; Windows (Rust Daemon + Native Tray)</code> ·
     <code>USB / AWDL / LAN / BLE</code> ·
     <code>Zero Cloud Relay</code>
   </p>
@@ -77,31 +77,36 @@ Grab the latest installers from [GitHub Releases](https://github.com/dashitongzh
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **macOS (Desktop, required)** | `LazyDeck-macOS-arm64.dmg` | Drag `LazyDeck.app` to Applications; right-click → Open on first launch, grant **Accessibility** permission, and scan the pairing QR code |
-| **Android (Mobile)** | `LazyDeck-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
+| **macOS (Desktop)** | `LazyDeck-macOS-arm64.dmg` / `LazyDeck.app` | Drag `LazyDeck.app` to Applications; grant **Accessibility** permission from the menu bar icon and open **Show Pairing QR Code…** |
+| **Windows 10/11 (Desktop)** | `LazyDeck-Windows-x64.zip` | Extract to a permanent folder and run `LazyDeck.exe` (allow Windows Firewall on first launch); double-click the tray icon to scan the pairing QR code; includes native Windows keymaps, audio input switching & log viewer |
 | **iOS (Mobile)** | `LazyDeck-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
+| **Android (Mobile)** | `LazyDeck-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
 
 ### Option 2: Build from Source
 
-#### 1. Build & Run the Desktop Daemon (macOS)
+#### 1. Build the Desktop App & Daemon (macOS / Windows)
 
-Prerequisites: [Rust toolchain](https://rustup.rs/), Xcode Command Line Tools (`swiftc`).
+Prerequisites (macOS): [Rust toolchain](https://rustup.rs/), Xcode Command Line Tools (`swiftc`).
+
+```bash
+# Build complete signed LazyDeck.app (includes Rust daemon, AWDL bridge & SwiftUI Control Center)
+./desktop/scripts/release-macos.sh
+open dist/macos/LazyDeck.app
+```
+
+For Windows 10/11 (PowerShell with Rust toolchain & .NET Framework 4.x `csc.exe`):
+
+```powershell
+& .\desktop\scripts\release-windows.ps1
+```
+
+Or run the daemon directly in a terminal for debugging (auto-generates `desktop/config.yaml` and prints the pairing QR code on first launch):
 
 ```bash
 cd desktop
-
-# Compile the macOS AWDL P2P bridge
 swiftc -O crates/lazydeck-transport/swift/awdl_bridge.swift -o target/release/lazydeck-awdl-bridge
-
-# Build and start the Rust daemon
-cargo build --release --bin lazydeck-daemon
-./target/release/lazydeck-daemon
+cargo run --release --bin lazydeck-daemon
 ```
-
-On first launch, `lazydeck-daemon` will automatically:
-1. Generate `desktop/config.yaml` with a random 64-char pre-shared token (gitignored);
-2. Check macOS Accessibility permission (**System Settings → Privacy & Security → Accessibility**);
-3. Render a pairing QR code in your terminal for one-tap mobile pairing.
 
 #### 2. Build & Install the Mobile App
 
@@ -122,7 +127,7 @@ xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneo
 
 ## Customizing Shortcuts & AI Agent Integration
 
-Edit `desktop/config.yaml` and save — changes hot-reload and push to your phone within **250ms**. Supports `open_url`, `hotkey`, `shell` (executed strictly locally by action ID; shell commands are never transmitted to the phone), and `media` actions. Validate config syntax anytime with:
+Edit `desktop/config.yaml` and save — changes hot-reload and push to your phone within **250ms**. Supports `open_url`, `hotkey`, `shell` (executed strictly locally by action ID; shell commands are never transmitted to the phone), `media`, and `sequence` actions. Validate config syntax anytime with:
 
 ```bash
 cd desktop && ./target/release/lazydeck-daemon --validate
@@ -142,8 +147,15 @@ LazyDeck/
 │   │   ├── lazydeck-input/      # macOS CGEvent / CoreAudio / Carbon TIS & Windows input
 │   │   ├── lazydeck-transport/  # LAN + mDNS / usbmuxd / Swift AWDL Bridge
 │   │   └── lazydeck-daemon/     # Main daemon, config.yaml hot-reload & session manager
-│   ├── scripts/android-usb.sh   # Android adb reverse helper
-│   └── config.example.yaml      # Example shortcut configuration
+│   ├── scripts/
+│   │   ├── ControlCenterView.swift  # macOS native SwiftUI Control Center
+│   │   ├── Tray.swift               # macOS menu bar app & daemon lifecycle manager
+│   │   ├── Tray.cs                  # Windows native system tray app & QR pairing dialog
+│   │   ├── release-macos.sh         # Build & sign LazyDeck.app bundle
+│   │   ├── release-windows.ps1      # Build & package LazyDeck-Windows-x64.zip
+│   │   └── android-usb.sh           # Android adb reverse helper
+│   ├── config.example.yaml          # macOS 3-tab shortcut preset template
+│   └── config.windows.example.yaml  # Windows 3-tab shortcut preset template
 ├── mobile/                      # Flutter client (iOS / Android)
 │   ├── ios/Runner/              # Native AWDL Channel & iOS Speech Channel
 │   └── lib/
@@ -162,7 +174,7 @@ LazyDeck/
 ## Roadmap
 
 Core development prioritizes a first-class **macOS + iOS** experience. Planned future expansions (foundational abstractions are already in place in the repo):
-- **Windows 10/11 Desktop**: Turnkey single-binary installer, audio input device switching, and unified tray UX;
+- **Windows 10/11 Desktop Enhancements**: Code-signed MSI/Winget installer and full graphical Control Center (native system tray, Windows shortcut presets, Core Audio input device switching, and `LazyDeck-Windows-x64.zip` packaging are available in v0.3.0);
 - **Android Client**: Native streaming speech recognition, zero-script automatic USB forwarding, and signed release builds.
 
 ---

@@ -72,7 +72,7 @@
 
 ## 快速开始（macOS + iOS）
 
-> **说明**：LazyDeck 当前主力支持 **macOS（13.0+）电脑端 + iOS 手机端**。你可以直接下载预编译包或从源码一键构建。
+> **说明**：LazyDeck 当前主力支持 **macOS（13.0+）电脑端 + iOS 手机端**，并已提供 **Windows 10/11（x64）电脑端** 原生托盘与预编译包。你可以直接下载预编译包或从源码一键构建。
 
 ### 方式一：下载预编译安装包
 
@@ -123,7 +123,7 @@ xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneo
 
 ## 自定义快捷键与 AI Agent 集成
 
-编辑 `desktop/config.yaml` 保存后 **250ms 内自动热重载并同步到手机**，支持 `open_url`、`hotkey`、`shell`（仅本机按 ID 执行，命令文本绝不下发手机端）、`media` 四类动作。修改后可用以下命令校验语法：
+编辑 `desktop/config.yaml` 保存后 **250ms 内自动热重载并同步到手机**，支持 `open_url`、`hotkey`、`shell`（仅本机按 ID 执行，命令文本绝不下发手机端）、`media`、`sequence` 五类动作。修改后可用以下命令校验语法：
 
 ```bash
 cd desktop && ./target/release/lazydeck-daemon --validate
@@ -145,10 +145,13 @@ LazyDeck/
 │   │   └── lazydeck-daemon/     # 主守护进程、config.yaml 热重载、会话管理
 │   ├── scripts/
 │   │   ├── ControlCenterView.swift  # macOS 原生 SwiftUI 控制中心界面
-│   │   ├── Tray.swift               # 菜单栏常驻应用、守护进程管理与配置安全写回
+│   │   ├── Tray.swift               # macOS 菜单栏常驻应用、守护进程管理与配置安全写回
+│   │   ├── Tray.cs                  # Windows 原生系统托盘应用与配对二维码窗口
 │   │   ├── release-macos.sh         # 一键打包并签名 LazyDeck.app
+│   │   ├── release-windows.ps1      # 一键打包 Windows 托盘与守护进程 ZIP
 │   │   └── android-usb.sh           # Android adb reverse 辅助脚本
-│   └── config.example.yaml          # 三栏标准模板 + 向右无限扩展自定义栏目模板
+│   ├── config.example.yaml          # macOS 三栏标准模板 + 向右无限扩展自定义栏目模板
+│   └── config.windows.example.yaml  # Windows 原生快捷键三栏标准模板
 ├── mobile/                      # Flutter 客户端（iOS / Android）
 │   ├── ios/Runner/              # 原生 AWDL Channel & iOS Speech Channel
 │   └── lib/
@@ -167,7 +170,7 @@ LazyDeck/
 ## 未来计划（Roadmap）
 
 仓库底层已预留跨平台协议与抽象，后续计划在主力 macOS + iOS 稳定演进之余按需扩展：
-- **Windows 10/11 电脑端完善**：统一成品打包、音频输入枚举与跨平台自动化安装体验；
+- **Windows 10/11 电脑端进阶**：代码签名、MSI/Winget 自动化安装器与图形化控制中心面板（原生托盘、快捷键适配、音频输入枚举切换与 ZIP 成品打包已在 v0.3.0 就绪）；
 - **Android 手机端完善**：补齐原生离线/流式语音识别、免手动脚本的 USB 自动隧道与正式签名分发。
 
 ---

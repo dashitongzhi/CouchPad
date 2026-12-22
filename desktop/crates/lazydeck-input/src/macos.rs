@@ -916,7 +916,7 @@ impl InputBackend for MacInputBackend {
 
         let keycode = main_key.ok_or_else(|| anyhow::anyhow!("hotkey missing non-modifier key"))?;
         // macOS WindowServer requires Fn + NumericPad flags on arrow keys for Mission Control / Spaces
-        if matches!(keycode, 0x7b | 0x7c | 0x7d | 0x7e) {
+        if matches!(keycode, 0x7b..=0x7e) {
             flags |= K_CG_EVENT_FLAG_MASK_NUMERIC_PAD | K_CG_EVENT_FLAG_MASK_SECONDARY_FN;
         }
         unsafe {

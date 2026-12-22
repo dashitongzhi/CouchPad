@@ -4,7 +4,7 @@
 
 ## macOS 13+
 
-安装 Xcode Command Line Tools，运行 `./desktop/scripts/release-macos.sh`。将 `dist/macos/LazyDeck.app` 整体复制到“应用程序”后打开。菜单栏显示手柄图标，包内含守护进程和 AWDL 桥接程序。按系统提示授予所需的辅助功能、局域网和蓝牙权限。脚本仅做本机 ad hoc 签名，未做 Developer ID 签名或公证。
+安装 Xcode Command Line Tools，运行 `./desktop/scripts/release-macos.sh`。将 `dist/macos/LazyDeck.app` 整体复制到“应用程序”后打开。菜单栏显示手柄图标，包内含守护进程和 AWDL 桥接程序。按系统提示授予所需的辅助功能、局域网和蓝牙权限。脚本优先使用本机 `Apple Development` 证书签名（无可用证书时回退 ad hoc 签名），未做 Developer ID 公证分发。
 
 ## Windows 10/11
 

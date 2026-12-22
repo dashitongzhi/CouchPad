@@ -50,7 +50,7 @@ async fn recv_plist_packet<S: AsyncStream + ?Sized>(stream: &mut S) -> Result<pl
     let mut header = [0u8; 16];
     stream.read_exact(&mut header).await?;
     let total_len = u32::from_le_bytes(header[0..4].try_into()?) as usize;
-    if total_len < 16 || total_len > 1024 * 1024 {
+    if !(16..=1024 * 1024).contains(&total_len) {
         bail!("invalid usbmuxd packet length: {}", total_len);
     }
     let body_len = total_len - 16;

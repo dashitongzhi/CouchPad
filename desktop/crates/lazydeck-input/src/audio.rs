@@ -738,7 +738,7 @@ mod tests {
             Some((builtin.clone(), FallbackReason::DeviceUnplugged))
         );
         assert_eq!(
-            reconcile_preferred_device(&[builtin.clone()], "{0.0.1}.{gone}"),
+            reconcile_preferred_device(std::slice::from_ref(&builtin), "{0.0.1}.{gone}"),
             Some((builtin, FallbackReason::DeviceMissing))
         );
     }

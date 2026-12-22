@@ -233,7 +233,10 @@ class _ConnectSheetState extends State<ConnectSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _voiceSourceChip(VoiceInputSource.macMic, 'Mac 麦克风'),
+                _voiceSourceChip(
+                  VoiceInputSource.macMic,
+                  widget.controller.isMac ? 'Mac 麦克风' : '电脑麦克风',
+                ),
                 const SizedBox(width: 8),
                 _voiceSourceChip(VoiceInputSource.phoneMic, 'iPhone 麦克风'),
               ],
@@ -268,7 +271,10 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  _audioDeviceChip('system', '跟随 Mac 系统默认'),
+                  _audioDeviceChip(
+                    'system',
+                    widget.controller.isMac ? '跟随 Mac 系统默认' : '跟随电脑系统默认',
+                  ),
                   ...widget.controller.macAudioInputs.map(
                     (dev) => _audioDeviceChip(dev, dev),
                   ),
@@ -506,7 +512,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
             Row(
               children: [
                 Text(
-                  'Mac 自然滚动方向',
+                  widget.controller.isMac ? 'Mac 自然滚动方向' : '自然滚动方向',
                   style: TextStyle(
                     color: LazyDeckColors.textSecondary,
                     fontSize: 13,

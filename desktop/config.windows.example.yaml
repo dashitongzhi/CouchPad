@@ -1,0 +1,326 @@
+server:
+  # 自定义电脑显示名称（留空则自动使用本机 hostname）
+  name: ""
+  lan_port: 19420
+  usb_mobile_port: 19421
+  enable_mdns: true
+  enable_usbmux: true
+
+auth:
+  # 留空时首次启动自动生成 64 位随机十六进制 Token 并回写到 config.yaml
+  token: ""
+
+touchpad:
+  default_sensitivity: 1.4
+  natural_scroll: true
+
+# ============================================================================
+# LazyDeck Windows 开发者标准三栏快捷键模板（保存后 250ms 自动热同步至手机）
+# 三栏全部统一采用「顶排 2 个 2×1 主键 + 中下排 8 个 1×1 标准键」10 键同构布局：
+# - builtins：供第 1 栏「躺椅主控」标准预设与一键换键调用（不单独占顶栏标签）
+# - dev     ：顶栏第 2 栏「开发联调」（IDE / 终端 / 浏览器调试 10 键）
+# - media   ：顶栏第 3 栏「窗口媒体」（播放暂停、全屏、窗口与音量切歌 10 键）
+# ============================================================================
+groups:
+  - id: builtins
+    name: 主控核心池
+    items:
+      - id: voice_input
+        label: 语音输入
+        icon: mic
+        accent: orange
+        action:
+          type: media
+          command: voice_input
+
+      - id: spotlight
+        label: 聚焦搜索
+        icon: search
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["win", "s"]
+
+      - id: switch_app
+        label: 切应用
+        icon: layers
+        accent: amber
+        action:
+          type: hotkey
+          keys: ["alt", "tab"]
+
+      - id: mission_control
+        label: 调度中心
+        icon: grid
+        accent: amber
+        action:
+          type: media
+          command: mission_control
+
+      - id: quick_palette
+        label: 快速跳转
+        icon: command
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "k"]
+
+      - id: terminal_interrupt
+        label: 终端中断
+        icon: octagon-x
+        accent: rose
+        action:
+          type: hotkey
+          keys: ["ctrl", "c"]
+
+      - id: copy
+        label: 复制
+        icon: copy
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "c"]
+
+      - id: paste
+        label: 粘贴
+        icon: clipboard
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "v"]
+
+      - id: select_all
+        label: 全选
+        icon: text-select
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "a"]
+
+      - id: screenshot
+        label: 截屏复制
+        icon: camera
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["win", "shift", "s"]
+
+      - id: input_source
+        label: 切换输入法
+        icon: globe
+        accent: blue
+        action:
+          type: media
+          command: input_source
+
+      - id: mute
+        label: 静音
+        icon: volume-x
+        accent: slate
+        action:
+          type: media
+          command: mute
+
+      - id: lock_screen
+        label: 锁屏休息
+        icon: lock
+        accent: rose
+        action:
+          type: media
+          command: lock_screen
+
+      # --- 自定义专属动作标准模板（复制下方 7 行改一下即可） ---
+      # - id: open_localhost
+      #   label: 本地预览
+      #   icon: globe
+      #   accent: emerald
+      #   action:
+      #     type: open_url
+      #     url: "http://localhost:3000"
+
+  - id: dev
+    name: 开发联调
+    items:
+      - id: quick_open
+        label: 快速打开
+        icon: file-search
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "p"]
+
+      - id: cmd_palette
+        label: 命令面板
+        icon: square-terminal
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["ctrl", "shift", "p"]
+
+      - id: toggle_terminal
+        label: 开关终端
+        icon: terminal
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["ctrl", "`"]
+
+      - id: toggle_sidebar
+        label: 开关侧栏
+        icon: panel-left
+        accent: slate
+        action:
+          type: hotkey
+          keys: ["ctrl", "b"]
+
+      - id: find
+        label: 页内查找
+        icon: search
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "f"]
+
+      - id: save
+        label: 保存文件
+        icon: save
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["ctrl", "s"]
+
+      - id: refresh
+        label: 刷新预览
+        icon: refresh
+        accent: cyan
+        action:
+          type: hotkey
+          keys: ["ctrl", "r"]
+
+      - id: devtools
+        label: 调试面板
+        icon: bug
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["ctrl", "shift", "i"]
+
+      - id: prev_tab
+        label: 上个标签
+        icon: arrow-left
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["ctrl", "shift", "tab"]
+
+      - id: next_tab
+        label: 下个标签
+        icon: arrow-right
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["ctrl", "tab"]
+
+  - id: media
+    name: 窗口媒体
+    items:
+      - id: play_pause
+        label: 播放/暂停
+        icon: play
+        accent: cyan
+        action:
+          type: media
+          command: play_pause
+
+      - id: fullscreen
+        label: 全屏切换
+        icon: maximize
+        accent: violet
+        action:
+          type: hotkey
+          keys: ["f11"]
+
+      - id: browser_back
+        label: 页面后退
+        icon: arrow-left
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["alt", "left"]
+
+      - id: browser_forward
+        label: 页面前进
+        icon: arrow-right
+        accent: blue
+        action:
+          type: hotkey
+          keys: ["alt", "right"]
+
+      - id: new_tab
+        label: 新建标签
+        icon: plus
+        accent: emerald
+        action:
+          type: hotkey
+          keys: ["ctrl", "t"]
+
+      - id: close_tab
+        label: 关闭标签
+        icon: x
+        accent: rose
+        action:
+          type: hotkey
+          keys: ["ctrl", "w"]
+
+      - id: vol_down
+        label: 音量 -
+        icon: volume-1
+        accent: slate
+        action:
+          type: media
+          command: volume_down
+
+      - id: vol_up
+        label: 音量 +
+        icon: volume-2
+        accent: slate
+        action:
+          type: media
+          command: volume_up
+
+      - id: prev_track
+        label: 上一曲
+        icon: skip-back
+        accent: amber
+        action:
+          type: media
+          command: prev_track
+
+      - id: next_track
+        label: 下一曲
+        icon: skip-forward
+        accent: amber
+        action:
+          type: media
+          command: next_track
+
+  # ============================================================================
+  # 向右无限扩展自定义栏目（按下方统一格式继续追加，保存后 250ms 自动同步到手机右侧新页面）
+  # ============================================================================
+  # - id: custom_workflow
+  #   name: 自定义工作流
+  #   items:
+  #     - id: my_action_1
+  #       label: 顶排左大键
+  #       icon: zap
+  #       accent: cyan
+  #       action:
+  #         type: open_url
+  #         url: "http://localhost:3000"
+  #     - id: my_action_2
+  #       label: 顶排右大键
+  #       icon: terminal
+  #       accent: amber
+  #       action:
+  #         type: hotkey
+  #         keys: ["ctrl", "shift", "k"]

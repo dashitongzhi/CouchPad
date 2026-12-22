@@ -4,7 +4,8 @@ use anyhow::Result;
 use lazydeck_input::InputBackend;
 use lazydeck_protocol::{
     generate_nonce_hex, read_frame, verify_hmac_hex, write_frame, ActionResultPayload,
-    AuthChallengePayload, AuthResultPayload, Frame, MouseButtonAction, MouseButtonKind, PROTOCOL_VERSION,
+    AuthChallengePayload, AuthResultPayload, Frame, MouseButtonAction, MouseButtonKind,
+    PROTOCOL_VERSION,
 };
 use lazydeck_transport::IncomingConnection;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -127,13 +128,21 @@ async fn run_session(
     )
     .await?;
 
-    // Send initial config snapshot (with current Mac audio input devices)
-    let initial_sync = config_rx
-        .borrow_and_update()
-        .to_sync_payload(input.list_audio_inputs());
+    // Send initial config snapshot (with current audio input devices)
+    let initial_sync = config_rx.borrow_and_update().to_sync_payload(
+        input.list_audio_inputs(),
+        input
+            .list_audio_input_devices()
+            .into_iter()
+            .map(|d| d.to_protocol())
+            .collect(),
+    );
     write_frame(&mut conn.stream, &Frame::ConfigSync(initial_sync)).await?;
 
-    let mut held = HeldButtons { input: input.as_ref().as_ref(), buttons: Vec::new() };
+    let mut held = HeldButtons {
+        input: input.as_ref().as_ref(),
+        buttons: Vec::new(),
+    };
     let (mut reader, mut writer) = tokio::io::split(&mut conn.stream);
     // Preserve partial frames while hot reloads interleave with fragmented input.
     let mut next_frame = Box::pin(read_frame(&mut reader));
@@ -289,9 +298,41 @@ async fn run_session(
                             }
                             id if id.starts_with("__set_audio_input:") => {
                                 let dev = id.trim_start_matches("__set_audio_input:");
-                                match input.set_audio_input(dev) {
-                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
-                                    Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
+                                match input.set_audio_input_detailed(dev) {
+                                    Ok(outcome) => {
+                                        if outcome.should_refresh_devices() {
+                                            let sync = config_rx.borrow().to_sync_payload(
+                                                input.list_audio_inputs(),
+                                                input
+                                                    .list_audio_input_devices()
+                                                    .into_iter()
+                                                    .map(|d| d.to_protocol())
+                                                    .collect(),
+                                            );
+                                            let _ = write_frame(&mut writer, &Frame::ConfigSync(sync)).await;
+                                        }
+                                        ActionResultPayload {
+                                            req_id: req.req_id,
+                                            ok: true,
+                                            message: outcome.message(),
+                                        }
+                                    }
+                                    Err(err) => {
+                                        let sync = config_rx.borrow().to_sync_payload(
+                                            input.list_audio_inputs(),
+                                            input
+                                                .list_audio_input_devices()
+                                                .into_iter()
+                                                .map(|d| d.to_protocol())
+                                                .collect(),
+                                        );
+                                        let _ = write_frame(&mut writer, &Frame::ConfigSync(sync)).await;
+                                        ActionResultPayload {
+                                            req_id: req.req_id,
+                                            ok: false,
+                                            message: err.to_string(),
+                                        }
+                                    }
                                 }
                             }
                             "__voice_hold_down" => {
@@ -358,7 +399,14 @@ async fn run_session(
                     return Ok(());
                 }
                 {
-                    let sync = config_rx.borrow().to_sync_payload(input.list_audio_inputs());
+                    let sync = config_rx.borrow().to_sync_payload(
+                        input.list_audio_inputs(),
+                        input
+                            .list_audio_input_devices()
+                            .into_iter()
+                            .map(|d| d.to_protocol())
+                            .collect(),
+                    );
                     write_frame(&mut writer, &Frame::ConfigSync(sync)).await?;
                 }
             }

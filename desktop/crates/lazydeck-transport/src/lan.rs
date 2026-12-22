@@ -104,7 +104,10 @@ pub async fn spawn_lan_listener(
                 Some(adv)
             }
             Err(err) => {
-                warn!(?err, "mDNS advertisement failed (LAN direct IP still works)");
+                warn!(
+                    ?err,
+                    "mDNS advertisement failed (LAN direct IP still works)"
+                );
                 None
             }
         }

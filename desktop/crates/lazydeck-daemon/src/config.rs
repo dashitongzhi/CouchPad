@@ -1,7 +1,5 @@
 use anyhow::{Context, Result};
-use lazydeck_protocol::{
-    generate_token_hex, ActionItemDto, ConfigGroupDto, ConfigSyncPayload,
-};
+use lazydeck_protocol::{generate_token_hex, ActionItemDto, ConfigGroupDto, ConfigSyncPayload};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,6 +10,9 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tracing::{info, warn};
 
+#[cfg(target_os = "windows")]
+const DEFAULT_CONFIG_YAML: &str = include_str!("../../../config.windows.example.yaml");
+#[cfg(not(target_os = "windows"))]
 const DEFAULT_CONFIG_YAML: &str = include_str!("../../../config.example.yaml");
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -160,12 +161,17 @@ impl ConfigSnapshot {
     }
 
     /// Build a sanitized payload for mobile UI rendering (never includes raw shell commands).
-    pub fn to_sync_payload(&self, audio_inputs: Vec<String>) -> ConfigSyncPayload {
+    pub fn to_sync_payload(
+        &self,
+        audio_inputs: Vec<String>,
+        audio_input_devices: Vec<lazydeck_protocol::AudioInputDeviceDto>,
+    ) -> ConfigSyncPayload {
         ConfigSyncPayload {
             version: self.version,
             default_sensitivity: self.config.touchpad.default_sensitivity,
             natural_scroll: self.config.touchpad.natural_scroll,
             audio_inputs,
+            audio_input_devices,
             groups: self
                 .config
                 .groups
@@ -232,12 +238,28 @@ pub fn validate_config(cfg: &AppConfig) -> Result<()> {
     let mut action_ids = HashSet::new();
     for group in &cfg.groups {
         anyhow::ensure!(!group.id.trim().is_empty(), "group id cannot be empty");
-        anyhow::ensure!(group_ids.insert(group.id.clone()), "duplicate group id: {}", group.id);
-        anyhow::ensure!(group.items.len() <= 128, "too many actions in group {}", group.id);
+        anyhow::ensure!(
+            group_ids.insert(group.id.clone()),
+            "duplicate group id: {}",
+            group.id
+        );
+        anyhow::ensure!(
+            group.items.len() <= 128,
+            "too many actions in group {}",
+            group.id
+        );
         for item in &group.items {
             anyhow::ensure!(!item.id.trim().is_empty(), "action id cannot be empty");
-            anyhow::ensure!(action_ids.insert(item.id.clone()), "duplicate action id: {}", item.id);
-            anyhow::ensure!(!item.label.trim().is_empty(), "action {} label cannot be empty", item.id);
+            anyhow::ensure!(
+                action_ids.insert(item.id.clone()),
+                "duplicate action id: {}",
+                item.id
+            );
+            anyhow::ensure!(
+                !item.label.trim().is_empty(),
+                "action {} label cannot be empty",
+                item.id
+            );
             validate_action(&item.action).with_context(|| format!("action {}", item.id))?;
         }
     }
@@ -246,17 +268,31 @@ pub fn validate_config(cfg: &AppConfig) -> Result<()> {
 
 fn validate_action(action: &ActionSpec) -> Result<()> {
     match action {
-        ActionSpec::OpenUrl { url } => anyhow::ensure!(!url.trim().is_empty(), "url cannot be empty"),
-        ActionSpec::Hotkey { keys } => anyhow::ensure!(!keys.is_empty(), "hotkey needs at least one key"),
-        ActionSpec::Shell { macos, windows, command } => anyhow::ensure!(
-            [macos, windows, command].iter().any(|v| v.as_deref().is_some_and(|s| !s.trim().is_empty())),
+        ActionSpec::OpenUrl { url } => {
+            anyhow::ensure!(!url.trim().is_empty(), "url cannot be empty")
+        }
+        ActionSpec::Hotkey { keys } => {
+            anyhow::ensure!(!keys.is_empty(), "hotkey needs at least one key")
+        }
+        ActionSpec::Shell {
+            macos,
+            windows,
+            command,
+        } => anyhow::ensure!(
+            [macos, windows, command]
+                .iter()
+                .any(|v| v.as_deref().is_some_and(|s| !s.trim().is_empty())),
             "shell needs a command"
         ),
-        ActionSpec::Media { command } => anyhow::ensure!(!command.trim().is_empty(), "media command cannot be empty"),
+        ActionSpec::Media { command } => {
+            anyhow::ensure!(!command.trim().is_empty(), "media command cannot be empty")
+        }
         ActionSpec::Sequence { steps } => {
             anyhow::ensure!(!steps.is_empty(), "sequence needs at least one step");
             anyhow::ensure!(steps.len() <= 32, "sequence has too many steps (max 32)");
-            for step in steps { validate_action(step)?; }
+            for step in steps {
+                validate_action(step)?;
+            }
         }
     }
     Ok(())
@@ -285,8 +321,8 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
 
     let (notify_tx, mut notify_rx) = tokio::sync::mpsc::channel::<()>(16);
 
-    let mut watcher: RecommendedWatcher = notify::recommended_watcher(
-        move |res: std::result::Result<Event, notify::Error>| {
+    let mut watcher: RecommendedWatcher =
+        notify::recommended_watcher(move |res: std::result::Result<Event, notify::Error>| {
             if let Ok(event) = res {
                 let matches = event.paths.iter().any(|p| {
                     p.file_name()
@@ -297,8 +333,7 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
                     let _ = notify_tx.try_send(());
                 }
             }
-        },
-    )?;
+        })?;
 
     watcher.watch(&watch_dir, RecursiveMode::NonRecursive)?;
     if let Some(ref od) = orig_dir {
@@ -323,7 +358,10 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
             {
                 Ok(mut new_cfg) => {
                     if let Err(err) = validate_config(&new_cfg) {
-                        warn!(?err, "config.yaml validation failed; keeping previous valid config");
+                        warn!(
+                            ?err,
+                            "config.yaml validation failed; keeping previous valid config"
+                        );
                         continue;
                     }
                     // Preserve existing token if user accidentally cleared it during hot edit
@@ -336,7 +374,10 @@ pub fn spawn_config_watcher(path: PathBuf, tx: watch::Sender<Arc<ConfigSnapshot>
                     info!(version, path = %path.display(), "config.yaml hot-reloaded");
                 }
                 Err(err) => {
-                    warn!(?err, "config.yaml reload failed; keeping previous valid config");
+                    warn!(
+                        ?err,
+                        "config.yaml reload failed; keeping previous valid config"
+                    );
                 }
             }
         }
@@ -351,28 +392,65 @@ mod tests {
 
     fn item(id: &str) -> ActionItem {
         ActionItem {
-            id: id.into(), label: "Test".into(), icon: "zap".into(), accent: "cyan".into(),
-            action: ActionSpec::Hotkey { keys: vec!["cmd".into(), "k".into()] },
+            id: id.into(),
+            label: "Test".into(),
+            icon: "zap".into(),
+            accent: "cyan".into(),
+            action: ActionSpec::Hotkey {
+                keys: vec!["cmd".into(), "k".into()],
+            },
         }
     }
 
     #[test]
     fn rejects_duplicate_action_ids() {
-        let cfg = AppConfig { groups: vec![ActionGroup { id: "g".into(), name: "G".into(), items: vec![item("same"), item("same")] }], ..Default::default() };
+        let cfg = AppConfig {
+            groups: vec![ActionGroup {
+                id: "g".into(),
+                name: "G".into(),
+                items: vec![item("same"), item("same")],
+            }],
+            ..Default::default()
+        };
         assert!(validate_config(&cfg).is_err());
     }
 
     #[test]
     fn accepts_nested_sequence() {
-        let cfg = AppConfig { groups: vec![ActionGroup {
-            id: "g".into(), name: "G".into(), items: vec![ActionItem {
-                id: "seq".into(), label: "Sequence".into(), icon: "zap".into(), accent: "cyan".into(),
-                action: ActionSpec::Sequence { steps: vec![
-                    ActionSpec::Hotkey { keys: vec!["cmd".into(), "l".into()] },
-                    ActionSpec::OpenUrl { url: "https://example.com".into() },
-                ] },
+        let cfg = AppConfig {
+            groups: vec![ActionGroup {
+                id: "g".into(),
+                name: "G".into(),
+                items: vec![ActionItem {
+                    id: "seq".into(),
+                    label: "Sequence".into(),
+                    icon: "zap".into(),
+                    accent: "cyan".into(),
+                    action: ActionSpec::Sequence {
+                        steps: vec![
+                            ActionSpec::Hotkey {
+                                keys: vec!["cmd".into(), "l".into()],
+                            },
+                            ActionSpec::OpenUrl {
+                                url: "https://example.com".into(),
+                            },
+                        ],
+                    },
+                }],
             }],
-        }], ..Default::default() };
+            ..Default::default()
+        };
         assert!(validate_config(&cfg).is_ok());
+    }
+
+    #[test]
+    fn bundled_default_configs_are_valid() {
+        for raw in [
+            include_str!("../../../config.example.yaml"),
+            include_str!("../../../config.windows.example.yaml"),
+        ] {
+            let cfg: AppConfig = serde_yaml::from_str(raw).expect("valid YAML");
+            validate_config(&cfg).expect("valid config");
+        }
     }
 }

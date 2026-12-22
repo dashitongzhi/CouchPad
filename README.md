@@ -9,9 +9,9 @@
     <strong>简体中文</strong> · <a href="README_EN.md">English</a>
   </p>
   <p>
-    <code>v0.2.0</code> ·
+    <code>v0.3.0</code> ·
     <code>iOS (Flutter + Swift Native)</code> ·
-    <code>macOS (Rust Daemon + SwiftUI Control Center)</code> ·
+    <code>macOS &amp; Windows (Rust Daemon + Native Tray)</code> ·
     <code>USB / AWDL / LAN / BLE</code> ·
     <code>Zero Cloud Relay</code>
   </p>
@@ -81,6 +81,7 @@
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
 | **macOS（电脑端）** | `LazyDeck-macOS-arm64.dmg` / `LazyDeck.app` | 拖入「应用程序」打开；在菜单栏点击图标授予**辅助功能**权限，打开「显示配对二维码…」供 iPhone 扫码 |
+| **Windows 10/11（电脑端）** | `LazyDeck-Windows-x64.zip` | 解压到固定目录后双击 `LazyDeck.exe`（首次启动放行防火墙），双击托盘图标扫码配对；内置 Windows 快捷键、音频输入设备切换与日志排查 |
 | **iOS（手机端）** | `LazyDeck-iOS.ipa` | 使用 AltStore / SideStore / Sideloadly 签名安装，或按下方用 Xcode 直接装入真机 |
 
 ### 方式二：从源码构建部署

@@ -79,8 +79,10 @@ fn spawn_shell_detached(cmd: &str) -> Result<()> {
     }
     #[cfg(windows)]
     {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let mut child = Command::new("cmd")
             .args(["/C", cmd])
+            .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

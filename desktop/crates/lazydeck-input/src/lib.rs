@@ -1,10 +1,17 @@
 use anyhow::Result;
 use lazydeck_protocol::{MouseButtonAction, MouseButtonKind};
 
+pub mod audio;
+pub use audio::{
+    AudioInputDevice, AudioInputError, AudioInputState, AudioSwitchOutcome, FallbackReason,
+};
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(target_os = "windows")]
+mod windows_audio;
 
 #[derive(Debug, Clone)]
 pub struct PermissionStatus {
@@ -24,8 +31,15 @@ pub trait InputBackend: Send + Sync {
     fn list_audio_inputs(&self) -> Vec<String> {
         Vec::new()
     }
+    fn list_audio_input_devices(&self) -> Vec<AudioInputDevice> {
+        Vec::new()
+    }
     fn set_audio_input(&self, _device_name: &str) -> Result<()> {
         Ok(())
+    }
+    fn set_audio_input_detailed(&self, device_name: &str) -> Result<AudioSwitchOutcome> {
+        self.set_audio_input(device_name)?;
+        Ok(AudioSwitchOutcome::KeptSystemDefault)
     }
 }
 

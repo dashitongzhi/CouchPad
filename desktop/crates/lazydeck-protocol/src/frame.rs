@@ -13,7 +13,9 @@ pub enum ProtocolError {
     Json(#[from] serde_json::Error),
     #[error("unknown message type: 0x{0:02x}")]
     UnknownMsgType(u8),
-    #[error("invalid binary payload length for 0x{msg_type:02x}: expected {expected}, got {actual}")]
+    #[error(
+        "invalid binary payload length for 0x{msg_type:02x}: expected {expected}, got {actual}"
+    )]
     InvalidBinaryLength {
         msg_type: u8,
         expected: usize,
@@ -150,6 +152,29 @@ pub struct ConfigGroupDto {
     pub items: Vec<ActionItemDto>,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioInputAvailability {
+    Active,
+    Disabled,
+    Unplugged,
+    NotPresent,
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AudioInputDeviceDto {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub available: bool,
+    #[serde(default)]
+    pub state: AudioInputAvailability,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ConfigSyncPayload {
     pub version: u64,
@@ -158,6 +183,8 @@ pub struct ConfigSyncPayload {
     pub groups: Vec<ConfigGroupDto>,
     #[serde(default)]
     pub audio_inputs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_input_devices: Vec<AudioInputDeviceDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -188,12 +215,18 @@ pub enum Frame {
     Ping(u64),
     Pong(u64),
     ConfigSync(ConfigSyncPayload),
-    MouseMove { dx: i16, dy: i16 },
+    MouseMove {
+        dx: i16,
+        dy: i16,
+    },
     MouseButton {
         button: MouseButtonKind,
         action: MouseButtonAction,
     },
-    MouseScroll { dx: i16, dy: i16 },
+    MouseScroll {
+        dx: i16,
+        dy: i16,
+    },
     ActionTrigger(ActionTriggerPayload),
     ActionResult(ActionResultPayload),
     KeyText(KeyTextPayload),
@@ -309,7 +342,9 @@ pub fn decode_payload(msg_type: MsgType, payload: &[u8]) -> Result<Frame, Protoc
 }
 
 /// Read the next frame from an async byte stream. Returns `Ok(None)` on clean EOF.
-pub async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Option<Frame>, ProtocolError> {
+pub async fn read_frame<R: AsyncRead + Unpin>(
+    reader: &mut R,
+) -> Result<Option<Frame>, ProtocolError> {
     let mut header = [0u8; 3];
     match reader.read_exact(&mut header).await {
         Ok(_) => {}
@@ -379,6 +414,13 @@ mod tests {
             default_sensitivity: 1.5,
             natural_scroll: true,
             audio_inputs: vec!["MacBook Pro 麦克风".into()],
+            audio_input_devices: vec![AudioInputDeviceDto {
+                id: "builtin-mic".into(),
+                name: "MacBook Pro 麦克风".into(),
+                is_default: true,
+                available: true,
+                state: AudioInputAvailability::Active,
+            }],
             groups: vec![ConfigGroupDto {
                 id: "web".into(),
                 name: "常用网页".into(),
@@ -396,5 +438,19 @@ mod tests {
         let mut cursor = Cursor::new(buf);
         let decoded = read_frame(&mut cursor).await.unwrap().unwrap();
         assert_eq!(decoded, cfg);
+    }
+
+    #[test]
+    fn config_sync_deserializes_without_audio_input_devices() {
+        let legacy = r#"{
+            "version": 1,
+            "default_sensitivity": 1.4,
+            "natural_scroll": true,
+            "groups": [],
+            "audio_inputs": ["Mic A"]
+        }"#;
+        let parsed: ConfigSyncPayload = serde_json::from_str(legacy).unwrap();
+        assert_eq!(parsed.audio_inputs, vec!["Mic A".to_string()]);
+        assert!(parsed.audio_input_devices.is_empty());
     }
 }

@@ -8,11 +8,9 @@
 
 ## Windows 10/11
 
-使用 Rust MSVC 工具链、Visual Studio C++ Build Tools 和 .NET Framework 4.x 自带的 C# 编译器。在 PowerShell 中运行 `& .\desktop\scripts\release-windows.ps1`。将 `dist\windows` 中的 LazyDeck.exe 和 lazydeck-daemon.exe 放在同一固定目录，双击 LazyDeck.exe，右键通知区域的 LazyDeck 图标打开菜单。产物未签名。
+使用 Rust（MSVC 或 GNU + MinGW 工具链）与 .NET Framework 4.x 自带的 C# 编译器。在 PowerShell 中运行 `& .\desktop\scripts\release-windows.ps1`，会自动在 `dist\windows` 输出 `LazyDeck.exe`、`lazydeck-daemon.exe` 与说明文档，并打包生成 `dist\LazyDeck-Windows-x64.zip`。解压到固定目录后直接双击 `LazyDeck.exe`，双击通知区域图标即可弹出配对二维码，右键图标打开托盘菜单。产物未签名。
 
-Windows 端将任务总览、窗口切换、显示桌面和语音输入映射到 Win+Tab、Ctrl+Alt+Tab、Win+D 和 Win+H。三指左右切换虚拟桌面，搜索和查询打开 Windows 搜索。系统需要支持相应功能。Android 插线后授权 USB 调试，在 PowerShell 运行 `adb reverse tcp:19421 tcp:19420`，对应手机 USB 端口和电脑 LAN 端口。
-
-如果使用交叉编译测试包 `LazyDeck-Windows-x64.zip`，请完整解压，在同一目录双击 `build-tray.cmd` 生成 `LazyDeck.exe`，再打开它。该包包含 x64 守护进程、托盘源码和编译脚本，仅需 .NET Framework 4.x。脚本不启动服务、不设置自启。
+Windows 端默认配置与手势已针对系统原生快捷键适配：任务总览 `Win+Tab`、窗口切换 `Ctrl+Alt+Tab`、显示桌面 `Win+D`、语音输入 `Win+H`、切换输入法 `Win+Space`、截屏 `Win+Shift+S`、三指左右切换虚拟桌面 `Win+Ctrl+Left/Right`，并支持通过 Windows Core Audio / MMDevice 枚举和切换麦克风输入设备。Android 插线后授权 USB 调试，在 PowerShell 运行 `adb reverse tcp:19421 tcp:19420`，对应手机 USB 端口和电脑 LAN 端口。
 
 ## 日常使用
 

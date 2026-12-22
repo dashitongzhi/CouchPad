@@ -4,7 +4,10 @@ pushd "%~dp0" || exit /b 1
 set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%CSC%" set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
 if not exist "lazydeck-daemon.exe" goto failed
-"%CSC%" /nologo /target:winexe /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /out:LazyDeck.exe Tray.cs
+set "ICON_ARG="
+if exist "..\..\assets\icon\lazydeck.ico" set "ICON_ARG=/win32icon:..\..\assets\icon\lazydeck.ico"
+if exist "lazydeck.ico" set "ICON_ARG=/win32icon:lazydeck.ico"
+"%CSC%" /nologo /target:winexe /optimize+ /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll %ICON_ARG% /out:LazyDeck.exe Tray.cs
 if errorlevel 1 goto failed
 echo Built LazyDeck.exe
 popd

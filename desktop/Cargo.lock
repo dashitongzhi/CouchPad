@@ -825,7 +825,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lazydeck-daemon"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "lazydeck-input"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "lazydeck-protocol",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "lazydeck-protocol"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "hex",
  "hmac",
@@ -871,7 +871,7 @@ dependencies = [
 
 [[package]]
 name = "lazydeck-transport"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "btleplug",

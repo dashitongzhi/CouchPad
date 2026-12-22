@@ -68,7 +68,10 @@ pub fn spawn_usbmux_watcher(mobile_port: u16, tx: mpsc::Sender<IncomingConnectio
     tokio::spawn(async move {
         loop {
             if let Err(err) = run_usbmux_listen_loop(mobile_port, tx.clone()).await {
-                debug!(?err, "usbmuxd watcher disconnected or unavailable; retrying in 3s");
+                debug!(
+                    ?err,
+                    "usbmuxd watcher disconnected or unavailable; retrying in 3s"
+                );
                 tokio::time::sleep(Duration::from_secs(3)).await;
             }
         }
@@ -98,7 +101,10 @@ async fn run_usbmux_listen_loop(
         bail!("usbmuxd Listen failed with code {}", result_num);
     }
 
-    info!(mobile_port, "USB usbmuxd watcher active (awaiting iOS device)");
+    info!(
+        mobile_port,
+        "USB usbmuxd watcher active (awaiting iOS device)"
+    );
     let mut device_tasks: HashMap<i64, JoinHandle<()>> = HashMap::new();
 
     loop {
@@ -176,7 +182,10 @@ async fn run_device_connector(
     loop {
         match open_usb_tunnel(device_id, mobile_port).await {
             Ok(stream) => {
-                info!(device_id, mobile_port, "USB tunnel connected to iOS LazyDeck");
+                info!(
+                    device_id,
+                    mobile_port, "USB tunnel connected to iOS LazyDeck"
+                );
                 let (close_tx, close_rx) = oneshot::channel();
                 let conn = IncomingConnection {
                     channel: ChannelKind::Usb,
@@ -193,7 +202,11 @@ async fn run_device_connector(
             }
             Err(err) => {
                 // Usually means the iOS app isn't open/listening on mobile_port yet
-                debug!(device_id, ?err, "USB tunnel connect pending (is LazyDeck open on iPhone?)");
+                debug!(
+                    device_id,
+                    ?err,
+                    "USB tunnel connect pending (is LazyDeck open on iPhone?)"
+                );
                 tokio::time::sleep(Duration::from_millis(1500)).await;
             }
         }
@@ -222,7 +235,10 @@ async fn open_usb_tunnel(device_id: i64, mobile_port: u16) -> Result<Box<dyn Asy
         .and_then(|v| v.as_signed_integer())
         .unwrap_or(-1);
     if code != 0 {
-        debug!(device_id, code, "usbmuxd Connect refused (app not listening yet)");
+        debug!(
+            device_id,
+            code, "usbmuxd Connect refused (app not listening yet)"
+        );
         bail!("usbmuxd Connect returned {}", code);
     }
 

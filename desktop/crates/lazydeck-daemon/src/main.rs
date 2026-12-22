@@ -232,10 +232,65 @@ async fn main() -> Result<()> {
 fn is_virtual_interface(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     const PREFIXES: &[&str] = &[
-        "lo", "utun", "tun", "tap", "ppp", "awdl", "llw", "bridge", "vmenet", "docker", "feth",
-        "gif", "stf", "anpi", "tailscale", "wg", "zt", "vboxnet", "vmnet",
+        "lo",
+        "utun",
+        "tun",
+        "tap",
+        "ppp",
+        "awdl",
+        "llw",
+        "bridge",
+        "vmenet",
+        "vethernet",
+        "docker",
+        "feth",
+        "gif",
+        "stf",
+        "anpi",
+        "tailscale",
+        "wg",
+        "zt",
+        "vboxnet",
+        "vmnet",
+        "isatap",
+        "teredo",
     ];
-    PREFIXES.iter().any(|p| lower.starts_with(p))
+    const SUBSTRINGS: &[&str] = &[
+        "virtual",
+        "vmware",
+        "vmnet",
+        "virtualbox",
+        "hyper-v",
+        "wsl",
+        "loopback",
+        "wintun",
+        "clash",
+        "mihomo",
+        "sing-box",
+        "singbox",
+        "openvpn",
+        "wireguard",
+        "zerotier",
+        "tailscale",
+        "hamachi",
+        "radmin",
+        "nordlynx",
+    ];
+    PREFIXES.iter().any(|p| lower.starts_with(p)) || SUBSTRINGS.iter().any(|s| lower.contains(s))
+}
+
+fn is_primary_lan_interface(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "en0"
+        || lower == "wlan"
+        || lower == "wi-fi"
+        || lower == "wifi"
+        || lower == "ethernet"
+        || lower.starts_with("wlan ")
+        || lower.starts_with("wi-fi ")
+        || lower.starts_with("ethernet ")
+        || name.starts_with("以太网")
+        || name.starts_with("本地连接")
 }
 
 fn is_fake_ip_bench(v4: Ipv4Addr) -> bool {
@@ -258,7 +313,7 @@ fn pick_best_lan_ipv4(ifaces: &[(String, IpAddr)]) -> Option<Ipv4Addr> {
             continue;
         }
         let virt = is_virtual_interface(name);
-        let rank: u8 = if !virt && name.eq_ignore_ascii_case("en0") && v4.is_private() {
+        let rank: u8 = if !virt && is_primary_lan_interface(name) && v4.is_private() {
             0
         } else if !virt && v4.is_private() {
             1
@@ -273,7 +328,9 @@ fn pick_best_lan_ipv4(ifaces: &[(String, IpAddr)]) -> Option<Ipv4Addr> {
         };
         let replace = match &best {
             None => true,
-            Some((best_rank, best_name, _)) => (rank, name.as_str()) < (*best_rank, best_name.as_str()),
+            Some((best_rank, best_name, _)) => {
+                (rank, name.as_str()) < (*best_rank, best_name.as_str())
+            }
         };
         if replace {
             best = Some((rank, name.clone(), v4));
@@ -353,6 +410,30 @@ mod tests {
         assert_eq!(
             pick_best_lan_ipv4(&ifaces),
             Some(Ipv4Addr::new(100, 106, 135, 39))
+        );
+    }
+
+    #[test]
+    fn prefers_windows_wlan_over_wsl_vmware_and_virtualbox() {
+        let ifaces = vec![
+            (
+                "vEthernet (WSL (Hyper-V firewall))".into(),
+                IpAddr::V4(Ipv4Addr::new(172, 24, 16, 1)),
+            ),
+            (
+                "VMware Network Adapter VMnet8".into(),
+                IpAddr::V4(Ipv4Addr::new(192, 168, 136, 1)),
+            ),
+            (
+                "VirtualBox Host-Only Network".into(),
+                IpAddr::V4(Ipv4Addr::new(192, 168, 56, 1)),
+            ),
+            ("FlClash".into(), IpAddr::V4(Ipv4Addr::new(198, 18, 0, 1))),
+            ("WLAN".into(), IpAddr::V4(Ipv4Addr::new(192, 168, 1, 88))),
+        ];
+        assert_eq!(
+            pick_best_lan_ipv4(&ifaces),
+            Some(Ipv4Addr::new(192, 168, 1, 88))
         );
     }
 }

@@ -1,3 +1,4 @@
+use crate::audio::{AudioInputDevice, AudioInputState, AudioSwitchOutcome};
 use crate::{InputBackend, PermissionStatus};
 use anyhow::{bail, Result};
 use lazydeck_protocol::{MouseButtonAction, MouseButtonKind};
@@ -145,7 +146,10 @@ extern "C" {
     static kTISPropertyInputSourceID: *const c_void;
     static kTISPropertyBundleID: *const c_void;
     fn TISCopyCurrentKeyboardInputSource() -> *mut c_void;
-    fn TISGetInputSourceProperty(input_source: *mut c_void, property_key: *const c_void) -> *const c_void;
+    fn TISGetInputSourceProperty(
+        input_source: *mut c_void,
+        property_key: *const c_void,
+    ) -> *const c_void;
 }
 
 #[repr(C)]
@@ -231,8 +235,13 @@ fn enumerate_macos_audio_inputs() -> Vec<(u32, String)> {
                 m_element: 0,
             };
             let mut stream_size: u32 = 0;
-            if AudioObjectGetPropertyDataSize(id, &stream_addr, 0, std::ptr::null(), &mut stream_size)
-                != 0
+            if AudioObjectGetPropertyDataSize(
+                id,
+                &stream_addr,
+                0,
+                std::ptr::null(),
+                &mut stream_size,
+            ) != 0
                 || stream_size == 0
             {
                 continue;
@@ -264,6 +273,49 @@ fn enumerate_macos_audio_inputs() -> Vec<(u32, String)> {
         }
     }
     results
+}
+
+fn current_macos_default_audio_input_id() -> Option<u32> {
+    unsafe {
+        let addr = AudioObjectPropertyAddress {
+            m_selector: K_AUDIO_HARDWARE_PROP_DEFAULT_INPUT,
+            m_scope: K_AUDIO_SCOPE_GLOBAL,
+            m_element: 0,
+        };
+        let mut device_id: u32 = 0;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        if AudioObjectGetPropertyData(
+            K_AUDIO_OBJECT_SYSTEM_OBJECT,
+            &addr,
+            0,
+            std::ptr::null(),
+            &mut size,
+            (&mut device_id as *mut u32) as *mut c_void,
+        ) == 0
+            && device_id != 0
+        {
+            Some(device_id)
+        } else {
+            None
+        }
+    }
+}
+
+fn list_macos_audio_input_devices() -> Vec<AudioInputDevice> {
+    let default_id = current_macos_default_audio_input_id();
+    enumerate_macos_audio_inputs()
+        .into_iter()
+        .map(|(id, name)| {
+            let is_default = default_id == Some(id);
+            AudioInputDevice {
+                id: id.to_string(),
+                name,
+                is_default,
+                is_default_communications: is_default,
+                state: AudioInputState::Active,
+            }
+        })
+        .collect()
 }
 
 fn set_macos_default_audio_input(target_name: &str) -> Result<()> {
@@ -304,7 +356,12 @@ fn cf_string_to_rust(cf_str: *const c_void) -> String {
     }
     let mut buf = [0i8; 512];
     unsafe {
-        if CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, K_CF_STRING_ENCODING_UTF8) {
+        if CFStringGetCString(
+            cf_str,
+            buf.as_mut_ptr(),
+            buf.len() as isize,
+            K_CF_STRING_ENCODING_UTF8,
+        ) {
             std::ffi::CStr::from_ptr(buf.as_ptr())
                 .to_string_lossy()
                 .into_owned()
@@ -361,10 +418,20 @@ fn resolve_voice_key_spec() -> (u16, u64, bool, bool) {
 
     if combined.contains("wetype") {
         // 微信输入法 -> Left Control (keycode 59)
-        (59, K_CG_EVENT_FLAG_MASK_CONTROL | NX_DEVICE_LCTL_KEY_MASK, true, false)
+        (
+            59,
+            K_CG_EVENT_FLAG_MASK_CONTROL | NX_DEVICE_LCTL_KEY_MASK,
+            true,
+            false,
+        )
     } else if combined.contains("chatterfly") {
         // Chatterfly -> Left Option (keycode 58)
-        (58, K_CG_EVENT_FLAG_MASK_ALTERNATE | NX_DEVICE_LALT_KEY_MASK, true, false)
+        (
+            58,
+            K_CG_EVENT_FLAG_MASK_ALTERNATE | NX_DEVICE_LALT_KEY_MASK,
+            true,
+            false,
+        )
     } else if combined.contains("doubao") {
         // 豆包输入法 -> Fn (keycode 63)
         (63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN, true, false)
@@ -739,13 +806,7 @@ impl InputBackend for MacInputBackend {
             (K_CG_EVENT_MOUSE_MOVED, K_CG_MOUSE_BUTTON_LEFT)
         };
 
-        Self::post_mouse_event(
-            event_type,
-            next,
-            button,
-            Some((dx as i64, dy as i64)),
-            None,
-        );
+        Self::post_mouse_event(event_type, next, button, Some((dx as i64, dy as i64)), None);
         Ok(())
     }
 
@@ -940,8 +1001,31 @@ impl InputBackend for MacInputBackend {
             .collect()
     }
 
+    fn list_audio_input_devices(&self) -> Vec<AudioInputDevice> {
+        list_macos_audio_input_devices()
+    }
+
     fn set_audio_input(&self, device_name: &str) -> Result<()> {
         set_macos_default_audio_input(device_name)
+    }
+
+    fn set_audio_input_detailed(&self, device_name: &str) -> Result<AudioSwitchOutcome> {
+        let trimmed = device_name.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("system") {
+            return Ok(AudioSwitchOutcome::KeptSystemDefault);
+        }
+        set_macos_default_audio_input(trimmed)?;
+        let device = list_macos_audio_input_devices()
+            .into_iter()
+            .find(|d| d.name == trimmed || d.id == trimmed)
+            .unwrap_or(AudioInputDevice {
+                id: trimmed.to_string(),
+                name: trimmed.to_string(),
+                is_default: true,
+                is_default_communications: true,
+                state: AudioInputState::Active,
+            });
+        Ok(AudioSwitchOutcome::Switched { device })
     }
 }
 

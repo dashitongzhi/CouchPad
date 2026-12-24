@@ -69,7 +69,7 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 
 ## Download & Quick Start
 
-> **Note**: LazyDeck requires installing **both the desktop daemon and a mobile client** (macOS or a source build on Windows, plus iOS or Android on your phone). You can either download the prebuilt packages below or build from source.
+> **Note**: LazyDeck requires installing **both a desktop daemon and a mobile client** (macOS or Windows, plus iOS or Android). Every GitHub Release ships prebuilt packages for all four platforms below, or you can build from source.
 
 ### Option 1: Download Prebuilt Packages (Recommended)
 
@@ -77,7 +77,7 @@ Grab the latest installers from [GitHub Releases](https://github.com/dashitongzh
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **macOS (Desktop)** | `LazyDeck-macOS-arm64.dmg` / `LazyDeck.app` | Drag `LazyDeck.app` to Applications; grant **Accessibility** permission from the menu bar icon and open **Show Pairing QR Code…** |
+| **macOS (Desktop)** | `LazyDeck-macOS-arm64.dmg` | Drag `LazyDeck.app` to Applications; grant **Accessibility** permission from the menu bar icon and open **Show Pairing QR Code…** |
 | **Windows 10/11 (Desktop)** | `LazyDeck-Windows-x64.zip` | Extract to a permanent folder and run `LazyDeck.exe` (allow Windows Firewall on first launch); double-click the tray icon to scan the pairing QR code; includes native Windows keymaps, audio input switching & log viewer |
 | **iOS (Mobile)** | `LazyDeck-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
 | **Android (Mobile)** | `LazyDeck-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |

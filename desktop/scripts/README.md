@@ -32,3 +32,18 @@ Windows 端默认配置与手势已针对系统原生快捷键适配：任务总
 | 手机发送，电脑订阅 Notify | 68000003-8e22-4b11-9c33-123456789abc |
 
 订阅成功后电脑先发 challenge。双向传输原始连续字节流，每片最多 20 字节，最后一片可以更短。分片不添加额外头部，接收方按顺序拼接，分片边界不代表消息边界。
+
+## GitHub Release 发布清单
+
+每次发布新版本时，**必须同时构建并上传以下四端安装包**（即使移动端协议向后兼容也不可省略）：
+
+| 平台 | 资产文件名 | 构建方式 |
+| --- | --- | --- |
+| macOS (arm64) | `LazyDeck-macOS-arm64.dmg` | `./desktop/scripts/release-macos.sh` 生成 `dist/macos/LazyDeck.app` 后打包为 `.dmg` |
+| Windows (x64) | `LazyDeck-Windows-x64.zip` | 在 Windows 运行 `.\desktop\scripts\release-windows.ps1` 生成 `dist\LazyDeck-Windows-x64.zip` |
+| iOS | `LazyDeck-iOS.ipa` | 在 `mobile/` 运行 `flutter build ios --release --build-name=<VER> --build-number=<NUM>`，将 `build/ios/iphoneos/Runner.app` 打包为 `Payload/Runner.app` 并压缩为 `dist/LazyDeck-iOS.ipa` |
+| Android | `LazyDeck-Android.apk` | 在 `mobile/` 运行 `flutter build apk --release --build-name=<VER> --build-number=<NUM>`，复制 `build/app/outputs/flutter-apk/app-release.apk` 为 `dist/LazyDeck-Android.apk` |
+
+发布后核验：
+1. 用 `gh release view <TAG> --json assets` 确认四端资产均已处于 `uploaded` 状态且 SHA256 与本地一致。
+2. 确认 Release 说明已覆盖 macOS、Windows、iOS、Android 四端安装指引，并与 `README.md` / `README_EN.md` 下载表格保持一致。

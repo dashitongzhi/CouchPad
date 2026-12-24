@@ -72,17 +72,18 @@
 
 ## 快速开始（macOS + iOS）
 
-> **说明**：LazyDeck 当前主力支持 **macOS（13.0+）电脑端 + iOS 手机端**，并已提供 **Windows 10/11（x64）电脑端** 原生托盘与预编译包。你可以直接下载预编译包或从源码一键构建。
+> **说明**：LazyDeck 当前主力支持 **macOS（13.0+）电脑端 + iOS 手机端**，同时提供 **Windows 10/11（x64）电脑端** 与 **Android 手机端** 预编译安装包。你可以直接下载下方四端预编译包或从源码一键构建。
 
 ### 方式一：下载预编译安装包
 
-前往 [GitHub Releases](https://github.com/dashitongzhi/LazyDeck/releases/latest) 下载：
+前往 [GitHub Releases](https://github.com/dashitongzhi/LazyDeck/releases/latest) 下载对应平台安装包（每次发版均同步提供以下四端）：
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| **macOS（电脑端）** | `LazyDeck-macOS-arm64.dmg` / `LazyDeck.app` | 拖入「应用程序」打开；在菜单栏点击图标授予**辅助功能**权限，打开「显示配对二维码…」供 iPhone 扫码 |
+| **macOS（电脑端）** | `LazyDeck-macOS-arm64.dmg` | 拖入「应用程序」打开 `LazyDeck.app`；在菜单栏点击图标授予**辅助功能**权限，打开「显示配对二维码…」供手机扫码 |
 | **Windows 10/11（电脑端）** | `LazyDeck-Windows-x64.zip` | 解压到固定目录后双击 `LazyDeck.exe`（首次启动放行防火墙），双击托盘图标扫码配对；内置 Windows 快捷键、音频输入设备切换与日志排查 |
 | **iOS（手机端）** | `LazyDeck-iOS.ipa` | 使用 AltStore / SideStore / Sideloadly 签名安装，或按下方用 Xcode 直接装入真机 |
+| **Android（手机端）** | `LazyDeck-Android.apk` | 直接安装；如需 USB 直连模式，插线后运行 `desktop/scripts/android-usb.sh` |
 
 ### 方式二：从源码构建部署
 
@@ -117,7 +118,7 @@ flutter build ios --release
 xcrun devicectl device install app --device <YOUR_IPHONE_UDID> build/ios/iphoneos/Runner.app
 ```
 
-> **提示**：查询真机 UDID 可运行 `xcrun devicectl list devices`。
+> **提示**：查询真机 UDID 可运行 `xcrun devicectl list devices`。Android 端可运行 `flutter build apk --release` 构建安装包，USB 直连请执行 `./desktop/scripts/android-usb.sh`。
 
 ---
 

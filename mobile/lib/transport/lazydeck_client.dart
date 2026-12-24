@@ -162,8 +162,8 @@ class LazyDeckClient {
     _usbServer = null;
     final native = _native.keys.toList();
     return _shutdown = Future.wait<void>([
-      _shutdown,
-      if (server != null) server.close().then((_) {}),
+      _shutdown.catchError((_) {}),
+      if (server != null) server.close().then((_) {}).catchError((_) {}),
       for (final name in native) _stopNative(name),
     ]).then((_) {});
   }
@@ -208,7 +208,14 @@ class LazyDeckClient {
         },
         onError: (_) {
           if (epoch == _epoch) {
-            server.close();
+            server.close().then<void>((_) {}, onError: (_) {});
+            _usbServer = null;
+            _later('USB');
+          }
+        },
+        onDone: () {
+          if (epoch == _epoch && identical(_usbServer, server)) {
+            server.close().then<void>((_) {}, onError: (_) {});
             _usbServer = null;
             _later('USB');
           }
@@ -296,7 +303,12 @@ class LazyDeckClient {
         onStatusChanged(ConnectionStatus.listening, name, message);
       }
       final l = _links[name];
-      if (l != null) _lost(l);
+      if (l != null) {
+        _lost(l);
+      } else if (_native.containsKey(name)) {
+        _stopNative(name);
+        if (_wanted(name)) _later(name, 3000);
+      }
     }
 
     _native[name] =

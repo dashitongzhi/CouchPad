@@ -51,12 +51,16 @@ class DeckTile {
       };
 
   factory DeckTile.fromJson(Map<String, dynamic> json) {
+    final w = ((json['w'] as num?)?.toInt() ?? 1).clamp(1, BentoGridEngine.cols);
+    final h = ((json['h'] as num?)?.toInt() ?? 1).clamp(1, BentoGridEngine.rows);
+    final x = ((json['x'] as num?)?.toInt() ?? 0).clamp(0, BentoGridEngine.cols - w);
+    final y = ((json['y'] as num?)?.toInt() ?? 0).clamp(0, BentoGridEngine.rows - h);
     return DeckTile(
       actionId: (json['id'] as String? ?? '').trim(),
-      x: (json['x'] as num?)?.toInt() ?? 0,
-      y: (json['y'] as num?)?.toInt() ?? 0,
-      w: (json['w'] as num?)?.toInt() ?? 1,
-      h: (json['h'] as num?)?.toInt() ?? 1,
+      x: x,
+      y: y,
+      w: w,
+      h: h,
     );
   }
 }
@@ -101,8 +105,10 @@ class BentoGridEngine {
     final idx = tiles.indexWhere((t) => t.actionId == actionId);
     if (idx < 0) return null;
     final current = tiles[idx];
-    final clampedX = targetX.clamp(0, cols - current.w);
-    final clampedY = targetY.clamp(0, rows - current.h);
+    final maxX = (cols - current.w).clamp(0, cols);
+    final maxY = (rows - current.h).clamp(0, rows);
+    final clampedX = targetX.clamp(0, maxX);
+    final clampedY = targetY.clamp(0, maxY);
     if (clampedX == current.x && clampedY == current.y) return tiles;
 
     final moved = current.copyWith(x: clampedX, y: clampedY);
@@ -181,6 +187,9 @@ class BentoGridEngine {
     final idx = tiles.indexWhere((t) => t.actionId == actionId);
     if (idx < 0) return null;
     final current = tiles[idx];
+    if (current.x < 0 || current.x >= cols || current.y < 0 || current.y >= rows) {
+      return null;
+    }
     return tryResizeRect(
       tiles,
       actionId,
@@ -223,27 +232,29 @@ class BentoGridEngine {
   /// - Dragging right/down expands rightward/downward.
   /// - Dragging left/up shrinks first; once at size 1, expands leftward/upward into free space.
   static DeckTile computeFourWayResizeCandidate(DeckTile tile, int dw, int dh) {
-    int newX = tile.x;
-    int newW = tile.w;
+    final safeX = tile.x.clamp(0, cols - 1);
+    final safeY = tile.y.clamp(0, rows - 1);
+    int newX = safeX;
+    int newW = tile.w.clamp(1, cols - safeX);
     if (dw >= 0) {
-      newW = (tile.w + dw).clamp(1, cols - tile.x);
-    } else if (tile.w + dw >= 1) {
-      newW = tile.w + dw;
+      newW = (newW + dw).clamp(1, cols - safeX);
+    } else if (newW + dw >= 1) {
+      newW = newW + dw;
     } else {
-      final extraLeft = (1 - (tile.w + dw)).clamp(0, tile.x);
-      newX = tile.x - extraLeft;
+      final extraLeft = (1 - (newW + dw)).clamp(0, safeX);
+      newX = safeX - extraLeft;
       newW = 1 + extraLeft;
     }
 
-    int newY = tile.y;
-    int newH = tile.h;
+    int newY = safeY;
+    int newH = tile.h.clamp(1, rows - safeY);
     if (dh >= 0) {
-      newH = (tile.h + dh).clamp(1, rows - tile.y);
-    } else if (tile.h + dh >= 1) {
-      newH = tile.h + dh;
+      newH = (newH + dh).clamp(1, rows - safeY);
+    } else if (newH + dh >= 1) {
+      newH = newH + dh;
     } else {
-      final extraUp = (1 - (tile.h + dh)).clamp(0, tile.y);
-      newY = tile.y - extraUp;
+      final extraUp = (1 - (newH + dh)).clamp(0, safeY);
+      newY = safeY - extraUp;
       newH = 1 + extraUp;
     }
 
@@ -369,12 +380,29 @@ class BentoGridEngine {
       return buildPresetLayout(preset, availableIds);
     }
     // Refill any empty slots (e.g. when a desktop action id was replaced in config.yaml)
-    // using the matching geometry from the active standard preset.
+    // using the matching geometry from the active standard preset, then remaining available IDs.
     final template = buildPresetLayout(preset, availableIds);
+    final usedIds = cleaned.map((e) => e.actionId).toSet();
+    final remainingIds = availableIds.where((id) => !usedIds.contains(id)).toList();
     for (final slot in template) {
-      if (cleaned.any((e) => e.actionId == slot.actionId)) continue;
       if (canPlace(cleaned, slot)) {
-        cleaned.add(slot);
+        if (!usedIds.contains(slot.actionId)) {
+          cleaned.add(slot);
+          usedIds.add(slot.actionId);
+          remainingIds.remove(slot.actionId);
+        } else if (remainingIds.isNotEmpty) {
+          final nextId = remainingIds.removeAt(0);
+          cleaned.add(
+            DeckTile(
+              actionId: nextId,
+              x: slot.x,
+              y: slot.y,
+              w: slot.w,
+              h: slot.h,
+            ),
+          );
+          usedIds.add(nextId);
+        }
       }
     }
     return cleaned;

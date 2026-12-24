@@ -251,6 +251,9 @@ internal static class Tray
             Bitmap initialImage = BuildPairingBitmap(out hostName, out lanAddress);
 
             using (var window = new Form())
+            using (var titleFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold))
+            using (var addrFont = new Font("Consolas", 9.5F, FontStyle.Regular))
+            using (var hintFont = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Regular))
             {
                 window.Text = "LazyDeck 配对二维码";
                 window.Icon = appIcon;
@@ -260,38 +263,50 @@ internal static class Tray
                 window.StartPosition = FormStartPosition.CenterScreen;
                 window.BackColor = Color.White;
 
-                int qrSize = initialImage.Width;
-                int pad = 20;
-                int clientW = Math.Max(360, qrSize + pad * 2);
+                float dpiScale = 1.0f;
+                using (var g = window.CreateGraphics())
+                {
+                    dpiScale = Math.Max(1.0f, g.DpiX / 96.0f);
+                }
+                int S(int px) => (int)Math.Ceiling(px * dpiScale);
+
+                int qrBoxSize = Math.Max(initialImage.Width, S(240));
+                int pad = S(20);
+                int clientW = Math.Max(S(380), qrBoxSize + pad * 2);
+
+                int titleH = S(28);
+                int addrH = S(24);
+                int btnH = S(34);
+                int hintH = S(28);
 
                 var titleLabel = new Label();
                 titleLabel.Text = hostName;
-                titleLabel.Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
+                titleLabel.Font = titleFont;
                 titleLabel.ForeColor = Color.FromArgb(24, 24, 27);
                 titleLabel.TextAlign = ContentAlignment.MiddleCenter;
-                titleLabel.SetBounds(pad, 14, clientW - pad * 2, 24);
+                titleLabel.SetBounds(pad, S(14), clientW - pad * 2, titleH);
 
                 var addrLabel = new Label();
                 addrLabel.Text = String.IsNullOrEmpty(lanAddress) ? "LAN: 自动发现" : "LAN: " + lanAddress;
-                addrLabel.Font = new Font("Consolas", 9.5F, FontStyle.Regular);
+                addrLabel.Font = addrFont;
                 addrLabel.ForeColor = Color.FromArgb(82, 82, 91);
                 addrLabel.TextAlign = ContentAlignment.MiddleCenter;
-                addrLabel.SetBounds(pad, 40, clientW - pad * 2, 20);
+                addrLabel.SetBounds(pad, titleLabel.Bottom + S(2), clientW - pad * 2, addrH);
 
                 var picture = new PictureBox();
                 picture.Image = initialImage;
-                picture.SizeMode = PictureBoxSizeMode.CenterImage;
-                picture.SetBounds((clientW - qrSize) / 2, 66, qrSize, qrSize);
+                picture.SizeMode = PictureBoxSizeMode.Zoom;
+                picture.SetBounds((clientW - qrBoxSize) / 2, addrLabel.Bottom + S(8), qrBoxSize, qrBoxSize);
 
-                int btnY = 66 + qrSize + 10;
-                int btnW = 110;
-                int gap = 12;
+                int btnY = picture.Bottom + S(12);
+                int btnW = S(116);
+                int gap = S(12);
                 int startX = (clientW - (btnW * 2 + gap)) / 2;
 
                 var copyBtn = new Button();
                 copyBtn.Text = "复制地址";
                 copyBtn.Enabled = !String.IsNullOrEmpty(lanAddress);
-                copyBtn.SetBounds(startX, btnY, btnW, 30);
+                copyBtn.SetBounds(startX, btnY, btnW, btnH);
                 copyBtn.Click += delegate
                 {
                     if (!String.IsNullOrEmpty(lanAddress))
@@ -303,7 +318,7 @@ internal static class Tray
 
                 var refreshBtn = new Button();
                 refreshBtn.Text = "刷新二维码";
-                refreshBtn.SetBounds(startX + btnW + gap, btnY, btnW, 30);
+                refreshBtn.SetBounds(startX + btnW + gap, btnY, btnW, btnH);
                 refreshBtn.Click += delegate
                 {
                     Attempt(delegate
@@ -325,12 +340,12 @@ internal static class Tray
 
                 var hintLabel = new Label();
                 hintLabel.Text = "二维码包含配对密钥，请勿分享 · 首次连接请允许防火墙放行";
-                hintLabel.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Regular);
+                hintLabel.Font = hintFont;
                 hintLabel.ForeColor = Color.FromArgb(113, 113, 122);
                 hintLabel.TextAlign = ContentAlignment.MiddleCenter;
-                hintLabel.SetBounds(12, btnY + 38, clientW - 24, 24);
+                hintLabel.SetBounds(S(12), copyBtn.Bottom + S(8), clientW - S(24), hintH);
 
-                window.ClientSize = new Size(clientW, btnY + 70);
+                window.ClientSize = new Size(clientW, hintLabel.Bottom + S(10));
                 window.Controls.Add(titleLabel);
                 window.Controls.Add(addrLabel);
                 window.Controls.Add(picture);

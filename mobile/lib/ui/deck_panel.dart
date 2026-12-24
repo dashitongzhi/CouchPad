@@ -93,6 +93,11 @@ class _DeckPanelState extends State<DeckPanel> {
   void didUpdateWidget(covariant DeckPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     final pc = _pageController;
+    if (oldWidget.editMode && !widget.editMode) {
+      _activeTileId = null;
+      _previewTile = null;
+      _dragAccum = Offset.zero;
+    }
     if (widget.editMode && _selectedTab != 0) {
       _selectedTab = 0;
       if (pc != null && pc.hasClients) {
@@ -814,6 +819,15 @@ class _DeckPanelState extends State<DeckPanel> {
           _dragAccum = Offset.zero;
         });
       },
+      onPanCancel: () {
+        if (_activeTileId == tile.actionId) {
+          setState(() {
+            _activeTileId = null;
+            _previewTile = null;
+            _dragAccum = Offset.zero;
+          });
+        }
+      },
       child: Stack(
         children: [
           Opacity(
@@ -943,8 +957,26 @@ class _DeckPanelState extends State<DeckPanel> {
                     h: h,
                     enabled: widget.controller.isConnected,
                     recordingActive:
-                        widget.controller.isPhoneVoiceRecording &&
+                        widget.controller.isVoiceActive &&
                         item.id == 'voice_input',
+                    holdToTrigger:
+                        item.id == 'voice_input' &&
+                        (widget.controller.voiceTriggerMode ==
+                                VoiceTriggerMode.holdToggle ||
+                            widget.controller.voiceTriggerMode ==
+                                VoiceTriggerMode.holdKey),
+                    onHoldStart: item.id == 'voice_input'
+                        ? () {
+                            HapticFeedback.mediumImpact();
+                            widget.controller.beginVoiceHold();
+                          }
+                        : null,
+                    onHoldEnd: item.id == 'voice_input'
+                        ? () {
+                            HapticFeedback.lightImpact();
+                            widget.controller.endVoiceHold();
+                          }
+                        : null,
                     onTap: () {
                       HapticFeedback.lightImpact();
                       widget.controller.triggerAction(item.id);
@@ -968,14 +1000,31 @@ class _DeckPanelState extends State<DeckPanel> {
           itemCount: items.length,
           itemBuilder: (context, i) {
             final item = items[i];
+            final isVoice = item.id == 'voice_input';
             return _MagicKeycap(
               item: item,
               w: 1,
               h: 1,
               enabled: widget.controller.isConnected,
-              recordingActive:
-                  widget.controller.isVoiceActive &&
-                  item.id == 'voice_input',
+              recordingActive: widget.controller.isVoiceActive && isVoice,
+              holdToTrigger:
+                  isVoice &&
+                  (widget.controller.voiceTriggerMode ==
+                          VoiceTriggerMode.holdToggle ||
+                      widget.controller.voiceTriggerMode ==
+                          VoiceTriggerMode.holdKey),
+              onHoldStart: isVoice
+                  ? () {
+                      HapticFeedback.mediumImpact();
+                      widget.controller.beginVoiceHold();
+                    }
+                  : null,
+              onHoldEnd: isVoice
+                  ? () {
+                      HapticFeedback.lightImpact();
+                      widget.controller.endVoiceHold();
+                    }
+                  : null,
               onTap: () {
                 HapticFeedback.lightImpact();
                 widget.controller.triggerAction(item.id);
@@ -1156,6 +1205,41 @@ class _MagicKeycap extends StatefulWidget {
 
 class _MagicKeycapState extends State<_MagicKeycap> {
   bool _pressed = false;
+  bool _holdingActive = false;
+
+  void _releaseHoldIfNeeded({bool callSetState = true}) {
+    final wasHolding = _holdingActive;
+    _holdingActive = false;
+    if (callSetState && mounted && _pressed) {
+      setState(() => _pressed = false);
+    } else {
+      _pressed = false;
+    }
+    if (wasHolding) {
+      widget.onHoldEnd?.call();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MagicKeycap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_holdingActive && (!widget.enabled || !widget.holdToTrigger)) {
+      _holdingActive = false;
+      _pressed = false;
+      oldWidget.onHoldEnd?.call();
+    } else if (_pressed && !widget.enabled) {
+      _pressed = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_holdingActive) {
+      _holdingActive = false;
+      widget.onHoldEnd?.call();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1170,6 +1254,7 @@ class _MagicKeycapState extends State<_MagicKeycap> {
           ? (_) {
               setState(() => _pressed = true);
               if (widget.holdToTrigger) {
+                _holdingActive = true;
                 widget.onHoldStart?.call();
               }
             }
@@ -1178,18 +1263,18 @@ class _MagicKeycapState extends State<_MagicKeycap> {
           ? (_) {
               setState(() => _pressed = false);
               if (widget.holdToTrigger) {
-                widget.onHoldEnd?.call();
+                if (_holdingActive) {
+                  _holdingActive = false;
+                  widget.onHoldEnd?.call();
+                }
               } else {
                 widget.onTap();
               }
             }
           : null,
       onTapCancel: () {
-        if (_pressed) {
-          setState(() => _pressed = false);
-          if (widget.holdToTrigger && widget.enabled) {
-            widget.onHoldEnd?.call();
-          }
+        if (_pressed || _holdingActive) {
+          _releaseHoldIfNeeded();
         }
       },
       onLongPress: widget.holdToTrigger ? null : widget.onLongPress,

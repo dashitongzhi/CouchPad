@@ -10,7 +10,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         .appendingPathComponent("Logs/LazyDeck")
     private var child: Process?
     private var logPipe: Pipe?
-    private var logBuffer = ""
+    private var logRawBuffer = Data()
     private var activeSessions = 0
     private var lastClientLabel = ""
 
@@ -332,10 +332,11 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
             let indent = line.prefix { $0 == " " }.count
+            let headerNoComment = stripInlineComment(trimmed)
 
-            if indent == 0 && trimmed.hasSuffix(":") {
+            if indent == 0 && headerNoComment.hasSuffix(":") {
                 if section == "groups" { flushGroup() }
-                section = String(trimmed.dropLast())
+                section = String(headerNoComment.dropLast()).trimmingCharacters(in: .whitespaces)
                 continue
             }
 
@@ -382,14 +383,36 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         store.groups = groups
     }
 
+    private func stripInlineComment(_ s: String) -> String {
+        var inSingle = false
+        var inDouble = false
+        var escaped = false
+        for idx in s.indices {
+            let ch = s[idx]
+            if escaped {
+                escaped = false
+                continue
+            }
+            if ch == "\\" && inDouble {
+                escaped = true
+                continue
+            }
+            if ch == "\"" && !inSingle {
+                inDouble.toggle()
+            } else if ch == "'" && !inDouble {
+                inSingle.toggle()
+            } else if ch == "#" && !inSingle && !inDouble {
+                return String(s[..<idx]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+
     private func extractYamlValue(_ trimmed: String, key: String) -> String? {
         let prefix = "\(key):"
         guard trimmed.hasPrefix(prefix) else { return nil }
-        var val = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-        if !val.hasPrefix("\""), let hash = val.firstIndex(of: "#") {
-            val = String(val[..<hash]).trimmingCharacters(in: .whitespaces)
-        }
-        return val
+        let rawVal = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        return stripInlineComment(rawVal)
     }
 
     private func unquote(_ s: String) -> String {
@@ -427,42 +450,80 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 
         var outLines: [String] = []
         var section = ""
+        var seenServerSection = false
+        var seenTouchpadSection = false
+        var seenServerKeys = Set<String>()
+        var seenTouchpadKeys = Set<String>()
+
+        func flushMissingKeys(for finishedSection: String) {
+            if finishedSection == "server" {
+                if !seenServerKeys.contains("name") { outLines.append("  name: \"\(escapedName)\"") }
+                if !seenServerKeys.contains("lan_port") { outLines.append("  lan_port: \(newCfg.lanPort)") }
+                if !seenServerKeys.contains("usb_mobile_port") { outLines.append("  usb_mobile_port: \(newCfg.usbPort)") }
+                if !seenServerKeys.contains("enable_mdns") { outLines.append("  enable_mdns: \(newCfg.enableMdns ? "true" : "false")") }
+                if !seenServerKeys.contains("enable_usbmux") { outLines.append("  enable_usbmux: \(newCfg.enableUsbmux ? "true" : "false")") }
+            } else if finishedSection == "touchpad" {
+                if !seenTouchpadKeys.contains("default_sensitivity") { outLines.append("  default_sensitivity: \(formattedSens)") }
+                if !seenTouchpadKeys.contains("natural_scroll") { outLines.append("  natural_scroll: \(newCfg.naturalScroll ? "true" : "false")") }
+            }
+        }
+
         for line in raw.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let indent = line.prefix { $0 == " " }.count
-            if indent == 0 && !trimmed.isEmpty && !trimmed.hasPrefix("#") && trimmed.hasSuffix(":") {
-                section = String(trimmed.dropLast())
+            let headerNoComment = stripInlineComment(trimmed)
+            if indent == 0 && !trimmed.isEmpty && !trimmed.hasPrefix("#") && headerNoComment.hasSuffix(":") {
+                flushMissingKeys(for: section)
+                section = String(headerNoComment.dropLast()).trimmingCharacters(in: .whitespaces)
+                if section == "server" { seenServerSection = true }
+                if section == "touchpad" { seenTouchpadSection = true }
                 outLines.append(line)
                 continue
             }
 
             if section == "server" && indent == 2 {
                 if trimmed.hasPrefix("name:") {
+                    seenServerKeys.insert("name")
                     outLines.append("  name: \"\(escapedName)\"")
                     continue
                 } else if trimmed.hasPrefix("lan_port:") {
+                    seenServerKeys.insert("lan_port")
                     outLines.append("  lan_port: \(newCfg.lanPort)")
                     continue
                 } else if trimmed.hasPrefix("usb_mobile_port:") {
+                    seenServerKeys.insert("usb_mobile_port")
                     outLines.append("  usb_mobile_port: \(newCfg.usbPort)")
                     continue
                 } else if trimmed.hasPrefix("enable_mdns:") {
+                    seenServerKeys.insert("enable_mdns")
                     outLines.append("  enable_mdns: \(newCfg.enableMdns ? "true" : "false")")
                     continue
                 } else if trimmed.hasPrefix("enable_usbmux:") {
+                    seenServerKeys.insert("enable_usbmux")
                     outLines.append("  enable_usbmux: \(newCfg.enableUsbmux ? "true" : "false")")
                     continue
                 }
             } else if section == "touchpad" && indent == 2 {
                 if trimmed.hasPrefix("default_sensitivity:") {
+                    seenTouchpadKeys.insert("default_sensitivity")
                     outLines.append("  default_sensitivity: \(formattedSens)")
                     continue
                 } else if trimmed.hasPrefix("natural_scroll:") {
+                    seenTouchpadKeys.insert("natural_scroll")
                     outLines.append("  natural_scroll: \(newCfg.naturalScroll ? "true" : "false")")
                     continue
                 }
             }
             outLines.append(line)
+        }
+        flushMissingKeys(for: section)
+        if !seenServerSection {
+            outLines.append("server:")
+            flushMissingKeys(for: "server")
+        }
+        if !seenTouchpadSection {
+            outLines.append("touchpad:")
+            flushMissingKeys(for: "touchpad")
         }
 
         let updated = outLines.joined(separator: "\n")
@@ -650,25 +711,25 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         }
     }
 
-    private func handleDaemonOutput(_ chunk: String) {
-        logBuffer.append(chunk)
+    private func handleDaemonOutput(_ data: Data) {
+        logRawBuffer.append(data)
         let logFile = logsFolder.appendingPathComponent("daemon.log")
-        if let data = chunk.data(using: .utf8) {
-            if let fh = try? FileHandle(forWritingTo: logFile) {
-                let end = (try? fh.seekToEnd()) ?? 0
-                if end > 262_144 {
-                    try? fh.truncate(atOffset: 0)
-                }
-                try? fh.write(contentsOf: data)
-                try? fh.close()
-            } else {
-                try? data.write(to: logFile)
+        if let fh = try? FileHandle(forWritingTo: logFile) {
+            let end = (try? fh.seekToEnd()) ?? 0
+            if end > 262_144 {
+                try? fh.truncate(atOffset: 0)
+                try? fh.seek(toOffset: 0)
             }
+            try? fh.write(contentsOf: data)
+            try? fh.close()
+        } else {
+            try? data.write(to: logFile)
         }
 
-        while let nl = logBuffer.firstIndex(of: "\n") {
-            let line = String(logBuffer[..<nl])
-            logBuffer.removeSubrange(...nl)
+        while let nl = logRawBuffer.firstIndex(of: 0x0A) {
+            let lineData = logRawBuffer[..<nl]
+            logRawBuffer.removeSubrange(...nl)
+            let line = String(decoding: lineData, as: UTF8.self)
             if !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 store.recentLogs.append(line)
                 if store.recentLogs.count > 60 {
@@ -723,7 +784,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
             try ensureSupportDirectoryAndConfig()
             activeSessions = 0
             lastClientLabel = ""
-            logBuffer = ""
+            logRawBuffer.removeAll(keepingCapacity: true)
 
             let pipe = Pipe()
             pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -732,10 +793,8 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
                     handle.readabilityHandler = nil
                     return
                 }
-                if let text = String(data: data, encoding: .utf8) {
-                    DispatchQueue.main.async {
-                        self?.handleDaemonOutput(text)
-                    }
+                DispatchQueue.main.async {
+                    self?.handleDaemonOutput(data)
                 }
             }
             logPipe = pipe
@@ -754,11 +813,12 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
             process.arguments = args
             process.standardOutput = pipe
             process.standardError = pipe
-            process.terminationHandler = { [weak self] _ in
+            process.terminationHandler = { [weak self, weak process] _ in
                 DispatchQueue.main.async {
-                    self?.activeSessions = 0
-                    self?.lastClientLabel = ""
-                    self?.updateStatusIcon()
+                    guard let self = self, let proc = process, self.child === proc else { return }
+                    self.activeSessions = 0
+                    self.lastClientLabel = ""
+                    self.updateStatusIcon()
                 }
             }
             try process.run()
@@ -772,12 +832,18 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         logPipe = nil
         activeSessions = 0
         lastClientLabel = ""
-        guard let process = child, process.isRunning else { return }
-        process.interrupt()
-        for _ in 0..<40 where process.isRunning { usleep(25000) }
+        guard let process = child else { return }
+        child = nil
         if process.isRunning {
-            process.terminate()
-            process.waitUntilExit()
+            process.interrupt()
+            for _ in 0..<40 where process.isRunning { usleep(25000) }
+            if process.isRunning {
+                process.terminate()
+                for _ in 0..<40 where process.isRunning { usleep(25000) }
+            }
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
+            }
         }
     }
 

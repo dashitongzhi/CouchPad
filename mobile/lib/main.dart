@@ -26,7 +26,8 @@ class LazyDeckApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final isSilver = controller.finish == LazyDeckFinish.silver;
+        final effectiveFinish = resolveLazyDeckFinish(controller.finish);
+        final isSilver = effectiveFinish == LazyDeckFinish.silver;
         LazyDeckColors.applyFinish(controller.finish);
 
         SystemChrome.setSystemUIOverlayStyle(

@@ -10,7 +10,7 @@ icon_src="$PWD/../assets/icon/lazydeck-icon-b-1024.png"
 cargo build --locked --release --target-dir target -p lazydeck-daemon
 mkdir -p "$bin" "$res"
 install -m 755 target/release/lazydeck-daemon "$bin/"
-swiftc -O crates/lazydeck-transport/swift/awdl_bridge.swift -o target/release/lazydeck-awdl-bridge
+swiftc -O -target "$(uname -m)-apple-macosx13.0" crates/lazydeck-transport/swift/awdl_bridge.swift -o target/release/lazydeck-awdl-bridge
 install -m 755 target/release/lazydeck-awdl-bridge "$bin/"
 swiftc -O -target "$(uname -m)-apple-macosx13.0" scripts/ControlCenterView.swift scripts/Tray.swift -o "$bin/LazyDeck"
 
@@ -47,7 +47,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 SIGN_ID="${LAZYDECK_CODESIGN_ID:-}"
 if [ -z "$SIGN_ID" ]; then
-    SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/{print $2; exit}')"
+    SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/{print $2; exit}' || true)"
 fi
 SIGN_ID="${SIGN_ID:--}"
 echo "Signing LazyDeck.app with identity: $SIGN_ID"

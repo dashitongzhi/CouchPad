@@ -51,6 +51,19 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
   }
 
   @override
+  void didUpdateWidget(covariant VirtualKeyboardOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeTab != widget.activeTab &&
+        widget.activeTab == VirtualKeyboardTab.ime &&
+        (_ctrl || _shift || _option || _cmd)) {
+      _ctrl = false;
+      _shift = false;
+      _option = false;
+      _cmd = false;
+    }
+  }
+
+  @override
   void dispose() {
     _imeSettleTimer?.cancel();
     _pageCtrl.dispose();
@@ -124,7 +137,11 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay> {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final kbdInset = MediaQuery.of(context).viewInsets.bottom;
 
-    _scheduleImeHeightCalibration(kbdInset);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _scheduleImeHeightCalibration(kbdInset);
+      }
+    });
 
     final isIme = widget.activeTab == VirtualKeyboardTab.ime;
     final safeBottom = bottomPad > 0 ? bottomPad : 8.0;

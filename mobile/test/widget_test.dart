@@ -132,4 +132,29 @@ void main() {
     expect(model.audioInputDevices.first.available, isTrue);
     expect(model.audioInputDevices.first.state, 'active');
   });
+
+  test('encodeRawFrame rejects payloads exceeding 16-bit frame length limit', () {
+    expect(
+      () => encodeRawFrame(MsgType.keyText, List<int>.filled(65536, 0x41)),
+      throwsRangeError,
+    );
+  });
+
+  test('DeckTile.fromJson clamps invalid coordinates and reconcile refills moved slots', () {
+    final sanitized = DeckTile.fromJson({
+      'id': 'bad',
+      'x': 99,
+      'y': -5,
+      'w': 10,
+      'h': 0,
+    });
+    expect(BentoGridEngine.inBounds(sanitized), isTrue);
+    expect(BentoGridEngine.tryMove([sanitized], 'bad', 2, 1), isNotNull);
+
+    final reconciled = BentoGridEngine.reconcile(
+      const [DeckTile(actionId: 'a', x: 0, y: 0, w: 2, h: 1)],
+      const ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+    );
+    expect(reconciled.length, greaterThan(1));
+  });
 }

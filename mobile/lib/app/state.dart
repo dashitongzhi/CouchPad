@@ -495,6 +495,8 @@ class LazyDeckController extends ChangeNotifier {
       groups = const [];
       macAudioInputs = const [];
       audioInputDevices = const [];
+      _lastConfigVersion = 0;
+      isMacVoiceActive = false;
       status = ConnectionStatus.connecting;
       rttMs = null;
       await _client.stop();
@@ -634,6 +636,9 @@ class LazyDeckController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _phoneVoiceStarting = false;
+  bool _phoneVoicePendingStop = false;
+
   Future<void> _togglePhoneMicVoice() async {
     if (!Platform.isIOS) {
       _emitToast('手机麦克风原生转写当前支持 iOS', isError: true);
@@ -641,6 +646,7 @@ class LazyDeckController extends ChangeNotifier {
     }
     if (isPhoneVoiceRecording) {
       isPhoneVoiceRecording = false;
+      _phoneVoicePendingStop = false;
       final previewFallback = phoneVoicePreview;
       phoneVoicePreview = '';
       notifyListeners();
@@ -648,26 +654,45 @@ class LazyDeckController extends ChangeNotifier {
       final trimmed =
           (text.trim().isNotEmpty ? text : previewFallback).trim();
       if (trimmed.isNotEmpty && trimmed != '正在聆听…再点一次发送') {
-        _client.sendText(trimmed);
+        sendText(trimmed);
         _emitToast('已发送：$trimmed');
       }
     } else {
-      final ok =
-          await _speechMethod.invokeMethod<bool>('start', 'zh-CN') ?? false;
-      if (ok) {
-        isPhoneVoiceRecording = true;
-        phoneVoicePreview = '正在聆听…再点一次发送';
-        notifyListeners();
-      } else {
-        _emitToast('请在 iOS 设置中授予麦克风与语音识别权限', isError: true);
+      if (_phoneVoiceStarting) return;
+      _phoneVoiceStarting = true;
+      _phoneVoicePendingStop = false;
+      bool ok = false;
+      try {
+        ok = await _speechMethod.invokeMethod<bool>('start', 'zh-CN') ?? false;
+      } finally {
+        _phoneVoiceStarting = false;
       }
+      if (!ok) {
+        _phoneVoicePendingStop = false;
+        _emitToast('请在 iOS 设置中授予麦克风与语音识别权限', isError: true);
+        return;
+      }
+      if (_phoneVoicePendingStop) {
+        _phoneVoicePendingStop = false;
+        final text = await _speechMethod.invokeMethod<String>('stop') ?? '';
+        final trimmed = text.trim();
+        if (trimmed.isNotEmpty && trimmed != '正在聆听…再点一次发送') {
+          sendText(trimmed);
+          _emitToast('已发送：$trimmed');
+        }
+        return;
+      }
+      isPhoneVoiceRecording = true;
+      phoneVoicePreview = '正在聆听…再点一次发送';
+      notifyListeners();
     }
   }
 
   void beginVoiceHold() {
     _voiceHoldStartedAt = DateTime.now();
     if (voiceSource == VoiceInputSource.phoneMic) {
-      if (!isPhoneVoiceRecording) {
+      _phoneVoicePendingStop = false;
+      if (!isPhoneVoiceRecording && !_phoneVoiceStarting) {
         _togglePhoneMicVoice();
       }
       return;
@@ -693,6 +718,8 @@ class LazyDeckController extends ChangeNotifier {
     if (voiceSource == VoiceInputSource.phoneMic) {
       if (isPhoneVoiceRecording) {
         _togglePhoneMicVoice();
+      } else if (_phoneVoiceStarting) {
+        _phoneVoicePendingStop = true;
       }
       return;
     }
@@ -753,14 +780,35 @@ class LazyDeckController extends ChangeNotifier {
       _emitToast('尚未连接 Mac', isError: true);
       return;
     }
-    _client.sendText(text);
+    sendText(text);
     final preview = text.length > 18 ? '${text.substring(0, 18)}…' : text;
     _emitToast('已粘贴到 Mac：$preview');
   }
 
+  static const int _maxTextChunkUtf8Bytes = 48000;
+
   void sendText(String text, {bool submitReturn = false}) {
     if (text.isNotEmpty) {
-      _client.sendText(text);
+      if (utf8.encode(text).length <= _maxTextChunkUtf8Bytes) {
+        _client.sendText(text);
+      } else {
+        final buf = StringBuffer();
+        var chunkBytes = 0;
+        for (final rune in text.runes) {
+          final ch = String.fromCharCode(rune);
+          final chBytes = utf8.encode(ch).length;
+          if (chunkBytes + chBytes > _maxTextChunkUtf8Bytes && buf.isNotEmpty) {
+            _client.sendText(buf.toString());
+            buf.clear();
+            chunkBytes = 0;
+          }
+          buf.write(ch);
+          chunkBytes += chBytes;
+        }
+        if (buf.isNotEmpty) {
+          _client.sendText(buf.toString());
+        }
+      }
     }
     if (submitReturn) {
       Future<void>.delayed(const Duration(milliseconds: 35), () {

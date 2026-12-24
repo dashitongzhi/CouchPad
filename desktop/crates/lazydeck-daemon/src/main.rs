@@ -175,26 +175,42 @@ async fn main() -> Result<()> {
 
     let (conn_tx, mut conn_rx) = mpsc::channel(32);
 
-    if let Some(mut mdns_adv) = spawn_lan_listener(
+    let mdns_enabled = cfg.server.enable_mdns && !cli.no_mdns;
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+
+    let mdns_task = if let Some(mut mdns_adv) = spawn_lan_listener(
         cfg.server.lan_port,
-        cfg.server.enable_mdns && !cli.no_mdns,
+        &host_name,
+        mdns_enabled,
         detected_lan_v4,
         conn_tx.clone(),
     )
     .await?
     {
-        tokio::spawn(async move {
+        let mut stop_rx = shutdown_rx.clone();
+        Some(tokio::spawn(async move {
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(10));
             ticker.tick().await;
             loop {
-                ticker.tick().await;
-                let current_ip = detect_lan_ipv4();
-                if let Err(err) = mdns_adv.update_ip(current_ip) {
-                    warn!(?err, ?current_ip, "mDNS IP refresh failed");
+                tokio::select! {
+                    _ = stop_rx.changed() => {
+                        if *stop_rx.borrow() {
+                            break;
+                        }
+                    }
+                    _ = ticker.tick() => {
+                        let current_ip = detect_lan_ipv4();
+                        if let Err(err) = mdns_adv.update_ip(current_ip) {
+                            warn!(?err, ?current_ip, "mDNS IP refresh failed");
+                        }
+                    }
                 }
             }
-        });
-    }
+            mdns_adv.shutdown();
+        }))
+    } else {
+        None
+    };
 
     if cfg.server.enable_usbmux && !cli.no_usb {
         spawn_usbmux_watcher(cfg.server.usb_mobile_port, conn_tx.clone());
@@ -204,12 +220,57 @@ async fn main() -> Result<()> {
         spawn_ble_central(conn_tx.clone());
     }
 
-    // Keep AWDL P2P bridge child alive for daemon lifetime (auto-killed on drop)
-    let _awdl_child = spawn_awdl_bridge(cfg.server.lan_port, host_name.clone());
+    // Supervise AWDL P2P bridge child when mDNS/Bonjour advertising is enabled (auto-restarts on exit)
+    let awdl_task = if mdns_enabled {
+        let lan_port = cfg.server.lan_port;
+        let awdl_host = host_name.clone();
+        let mut stop_rx = shutdown_rx.clone();
+        Some(tokio::spawn(async move {
+            loop {
+                if *stop_rx.borrow() {
+                    break;
+                }
+                let Some(mut child) = spawn_awdl_bridge(lan_port, awdl_host.clone()) else {
+                    break;
+                };
+                tokio::select! {
+                    _ = stop_rx.changed() => {
+                        if *stop_rx.borrow() {
+                            let _ = child.kill().await;
+                            let _ = child.wait().await;
+                            break;
+                        }
+                    }
+                    status = child.wait() => {
+                        warn!(?status, "lazydeck-awdl-bridge exited unexpectedly; restarting in 3s");
+                        tokio::select! {
+                            _ = stop_rx.changed() => {
+                                if *stop_rx.borrow() {
+                                    break;
+                                }
+                            }
+                            _ = tokio::time::sleep(std::time::Duration::from_secs(3)) => {}
+                        }
+                    }
+                }
+            }
+        }))
+    } else {
+        None
+    };
 
     info!("LazyDeck daemon running. Press Ctrl+C to stop.");
 
+    #[cfg(unix)]
+    let mut sigterm =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+
     loop {
+        #[cfg(unix)]
+        let term_fut = sigterm.recv();
+        #[cfg(not(unix))]
+        let term_fut = std::future::pending::<Option<()>>();
+
         tokio::select! {
             Some(conn) = conn_rx.recv() => {
                 let input_clone = Arc::clone(&input);
@@ -223,9 +284,20 @@ async fn main() -> Result<()> {
                 info!("Ctrl+C received, shutting down LazyDeck daemon");
                 break;
             }
+            _ = term_fut => {
+                info!("SIGTERM received, shutting down LazyDeck daemon");
+                break;
+            }
         }
     }
 
+    let _ = shutdown_tx.send(true);
+    if let Some(t) = mdns_task {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), t).await;
+    }
+    if let Some(t) = awdl_task {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), t).await;
+    }
     Ok(())
 }
 

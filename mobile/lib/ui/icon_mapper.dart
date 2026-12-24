@@ -332,20 +332,27 @@ IconData mapLazyDeckIcon(String name) => mapLazyDeckIconOrNull(name) ?? LucideIc
 bool _looksLikeCustomGlyphOrEmoji(String raw) {
   final s = raw.trim();
   if (s.isEmpty) return false;
-  // Any non-ASCII rune (emoji, CJK, Mac symbols like ⌘) or short 1-3 char badge
+  // Any non-ASCII rune (emoji including ZWJ sequences, CJK, Mac symbols like ⌘) or short 1-3 char badge
   final hasNonAscii = s.runes.any((r) => r > 0x7F);
-  if (hasNonAscii) return s.runes.length <= 6;
+  if (hasNonAscii) return s.runes.length <= 16;
   return s.length <= 3 && !s.contains('-') && !s.contains('_');
 }
 
 /// Renders either a built-in Lucide icon or a custom Emoji / short glyph directly
 /// from config.yaml's `icon` field (e.g. `icon: "🚀"`, `icon: "🤖"`, `icon: "AI"`).
 Widget buildLazyDeckIcon(String name, {required double size, Color? color}) {
-  final builtIn = mapLazyDeckIconOrNull(name);
+  final trimmed = name.trim();
+  final isUpperAsciiBadge = trimmed.isNotEmpty &&
+      trimmed.length <= 3 &&
+      trimmed == trimmed.toUpperCase() &&
+      trimmed != trimmed.toLowerCase() &&
+      trimmed.runes.every((r) => r <= 0x7F) &&
+      !trimmed.contains('-') &&
+      !trimmed.contains('_');
+  final builtIn = isUpperAsciiBadge ? null : mapLazyDeckIconOrNull(trimmed);
   if (builtIn != null) {
     return Icon(builtIn, size: size, color: color);
   }
-  final trimmed = name.trim();
   if (_looksLikeCustomGlyphOrEmoji(trimmed)) {
     final isAsciiBadge = trimmed.runes.every((r) => r <= 0x7F);
     return SizedBox(

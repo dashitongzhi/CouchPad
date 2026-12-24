@@ -52,8 +52,19 @@ String computeHmacHex(String token, String nonce) {
   return hmac.convert(utf8.encode(nonce)).toString();
 }
 
+const int maxFramePayloadLen = 0xFFFF;
+
 Uint8List encodeRawFrame(int msgType, List<int> payload) {
   final len = payload.length;
+  if (len > maxFramePayloadLen) {
+    throw RangeError.range(
+      len,
+      0,
+      maxFramePayloadLen,
+      'payload.length',
+      'Frame payload exceeds 16-bit protocol limit',
+    );
+  }
   final out = Uint8List(3 + len);
   out[0] = msgType;
   out[1] = len & 0xFF;

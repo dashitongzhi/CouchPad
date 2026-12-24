@@ -242,6 +242,7 @@ final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
   private var eventSink: FlutterEventSink?
   private var latestText: String = ""
   private var isRecording: Bool = false
+  private var sessionToken: UInt64 = 0
 
   func register(with messenger: FlutterBinaryMessenger) {
     let method = FlutterMethodChannel(name: "com.kral.lazydeck/speech", binaryMessenger: messenger)
@@ -318,6 +319,10 @@ final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
 
       let inputNode = audioEngine.inputNode
       let format = inputNode.outputFormat(forBus: 0)
+      guard format.sampleRate > 0 && format.channelCount > 0 else {
+        _ = stopRecording(cancelled: true, notify: false)
+        return false
+      }
       inputNode.removeTap(onBus: 0)
       inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
         req.append(buffer)
@@ -326,19 +331,23 @@ final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
       audioEngine.prepare()
       try audioEngine.start()
       isRecording = true
+      sessionToken &+= 1
+      let activeToken = sessionToken
 
       recognitionTask = recognizer.recognitionTask(with: req) { [weak self] res, err in
-        guard let self = self else { return }
-        if let res = res {
-          self.latestText = res.bestTranscription.formattedString
-          self.emit(["type": "partial", "text": self.latestText, "final": res.isFinal])
-          if res.isFinal && self.isRecording {
-            _ = self.stopRecording(cancelled: false)
-            return
+        DispatchQueue.main.async {
+          guard let self = self, self.sessionToken == activeToken else { return }
+          if let res = res {
+            self.latestText = res.bestTranscription.formattedString
+            self.emit(["type": "partial", "text": self.latestText, "final": res.isFinal])
+            if res.isFinal && self.isRecording {
+              _ = self.stopRecording(cancelled: false)
+              return
+            }
           }
-        }
-        if err != nil && self.isRecording {
-          _ = self.stopRecording(cancelled: false)
+          if err != nil && self.isRecording {
+            _ = self.stopRecording(cancelled: false)
+          }
         }
       }
       emit(["type": "started"])
@@ -350,6 +359,7 @@ final class SpeechChannelHandler: NSObject, FlutterStreamHandler {
   }
 
   private func stopRecording(cancelled: Bool, notify: Bool = true) -> String {
+    sessionToken &+= 1
     let finalOut = cancelled ? "" : latestText
     if isRecording {
       isRecording = false
@@ -459,7 +469,7 @@ final class BleChannelHandler: NSObject, FlutterStreamHandler, CBPeripheralManag
     case .poweredOn:
       guard tx == nil else { return }
       let service = CBMutableService(type: serviceID, primary: true)
-      let rx = CBMutableCharacteristic(type: rxID, properties: .writeWithoutResponse,
+      let rx = CBMutableCharacteristic(type: rxID, properties: [.write, .writeWithoutResponse],
                                        value: nil, permissions: .writeable)
       let notify = CBMutableCharacteristic(type: txID, properties: .notify, value: nil, permissions: [])
       tx = notify
@@ -496,11 +506,13 @@ final class BleChannelHandler: NSObject, FlutterStreamHandler, CBPeripheralManag
 
   func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
     guard peripheral === manager, let peer = peer else { return }
-    for request in requests where request.central.identifier == peer.identifier &&
-        request.characteristic.uuid == rxID && request.offset == 0 {
-      if let bytes = request.value {
+    for request in requests {
+      let valid = request.central.identifier == peer.identifier &&
+          request.characteristic.uuid == rxID && request.offset == 0
+      if valid, let bytes = request.value {
         sink?(["type": "data", "bytes": FlutterStandardTypedData(bytes: bytes)])
       }
+      peripheral.respond(to: request, withResult: valid ? .success : .requestNotSupported)
     }
   }
 
@@ -616,6 +628,10 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
     )
   }
 
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
     self.eventSink = events
     return nil
@@ -635,19 +651,24 @@ final class NativeKeyboardHandler: NSObject, FlutterStreamHandler, UITextFieldDe
 
   private func openIme() {
     ensureAttached()
-    isOpen = true
+    guard hiddenField.superview != nil else { return }
     isComputerMode = false
     updateTabAppearance()
     resetSentinel()
     hiddenField.inputView = nil
+    let focused: Bool
     if hiddenField.isFirstResponder {
       UIView.performWithoutAnimation {
         hiddenField.reloadInputViews()
       }
+      focused = true
     } else {
-      hiddenField.becomeFirstResponder()
+      focused = hiddenField.becomeFirstResponder()
     }
-    emit(["type": "state", "open": true])
+    isOpen = focused
+    if focused {
+      emit(["type": "state", "open": true])
+    }
   }
 
   private func switchToIme() {

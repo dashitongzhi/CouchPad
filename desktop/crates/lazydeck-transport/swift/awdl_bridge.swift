@@ -108,10 +108,13 @@ final class AwdlBridge {
         src.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             if let data = data, !data.isEmpty {
                 dst.send(content: data, completion: .contentProcessed { sendErr in
-                    if sendErr != nil {
+                    if sendErr != nil || isComplete || error != nil {
                         closeBoth()
+                        return
                     }
+                    self?.pump(from: src, to: dst, closeBoth: closeBoth)
                 })
+                return
             }
             if isComplete || error != nil {
                 closeBoth()

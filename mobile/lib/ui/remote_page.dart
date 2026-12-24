@@ -152,6 +152,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void _onControllerUpdate() {
     if (!mounted) return;
+    if (!widget.controller.isConnected && _keyboardOverlayOpen) {
+      _closeVirtualKeyboard();
+    }
     if (widget.controller.toastSeq != _lastToastSeq &&
         widget.controller.lastToastMessage != null) {
       _lastToastSeq = widget.controller.toastSeq;
@@ -175,7 +178,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void _openTextInputSheet() {
     if (Platform.isIOS) {
-      _nativeKbdMethod.invokeMethod<bool>('toggle');
+      _nativeKbdMethod.invokeMethod<bool>('toggle').catchError((_) => false);
       return;
     }
     if (_keyboardOverlayOpen) {
@@ -442,8 +445,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         const handleHeight = 22.0;
-                        final usable = (constraints.maxHeight - handleHeight)
-                            .clamp(220.0, 2000.0);
+                        final rawUsable = (constraints.maxHeight - handleHeight);
+                        final usable = rawUsable.clamp(0.0, 2000.0);
                         final ratio = widget.controller.deckSplitRatio;
                         final deckH = usable * ratio;
                         final padH = usable - deckH;

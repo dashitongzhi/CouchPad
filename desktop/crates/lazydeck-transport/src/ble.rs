@@ -87,7 +87,7 @@ async fn scan(tx: &mpsc::Sender<IncomingConnection>) -> Result<()> {
 }
 
 async fn session(phone: &Peripheral, tx: mpsc::Sender<IncomingConnection>) -> Result<()> {
-    let (rx, notifications) = timeout(Duration::from_secs(20), async {
+    let (rx, write_type, notifications) = timeout(Duration::from_secs(20), async {
         phone.connect().await?;
         phone.discover_services().await?;
         let chars = phone.characteristics();
@@ -99,13 +99,19 @@ async fn session(phone: &Peripheral, tx: mpsc::Sender<IncomingConnection>) -> Re
                 })
                 .cloned()
         };
-        let rx = find(PHONE_RX, CharPropFlags::WRITE_WITHOUT_RESPONSE)
+        let rx = find(PHONE_RX, CharPropFlags::WRITE)
+            .or_else(|| find(PHONE_RX, CharPropFlags::WRITE_WITHOUT_RESPONSE))
             .context("missing BLE write characteristic")?;
+        let write_type = if rx.properties.contains(CharPropFlags::WRITE) {
+            WriteType::WithResponse
+        } else {
+            WriteType::WithoutResponse
+        };
         let notify =
             find(PHONE_TX, CharPropFlags::NOTIFY).context("missing BLE notify characteristic")?;
         let notifications = phone.notifications().await?;
         phone.subscribe(&notify).await?;
-        Ok::<_, anyhow::Error>((rx, notifications))
+        Ok::<_, anyhow::Error>((rx, write_type, notifications))
     })
     .await
     .context("BLE setup timed out")??;
@@ -127,7 +133,10 @@ async fn session(phone: &Peripheral, tx: mpsc::Sender<IncomingConnection>) -> Re
     tokio::select! {
         result = receive(notifications, writer) => result,
         result = transmit(reader, |bytes| async move {
-            timeout(Duration::from_secs(5), phone.write(rx, &bytes, WriteType::WithoutResponse)).await??;
+            timeout(Duration::from_secs(5), phone.write(rx, &bytes, write_type)).await??;
+            if write_type == WriteType::WithoutResponse {
+                sleep(Duration::from_millis(8)).await;
+            }
             Ok(())
         }) => result,
         result = async {

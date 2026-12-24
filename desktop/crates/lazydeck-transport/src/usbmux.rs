@@ -105,7 +105,15 @@ async fn run_usbmux_listen_loop(
         mobile_port,
         "USB usbmuxd watcher active (awaiting iOS device)"
     );
-    let mut device_tasks: HashMap<i64, JoinHandle<()>> = HashMap::new();
+    struct DeviceTasksGuard(HashMap<i64, JoinHandle<()>>);
+    impl Drop for DeviceTasksGuard {
+        fn drop(&mut self) {
+            for (_, handle) in self.0.drain() {
+                handle.abort();
+            }
+        }
+    }
+    let mut device_tasks = DeviceTasksGuard(HashMap::new());
 
     loop {
         let msg = recv_plist_packet(&mut *control).await?;
@@ -142,7 +150,7 @@ async fn run_usbmux_listen_loop(
 
                 info!(device_id, serial = %serial, "iOS USB device attached");
 
-                if let Some(old) = device_tasks.remove(&device_id) {
+                if let Some(old) = device_tasks.0.remove(&device_id) {
                     old.abort();
                 }
 
@@ -150,12 +158,12 @@ async fn run_usbmux_listen_loop(
                 let handle = tokio::spawn(async move {
                     run_device_connector(device_id, serial, mobile_port, tx_clone).await;
                 });
-                device_tasks.insert(device_id, handle);
+                device_tasks.0.insert(device_id, handle);
             }
             "Detached" => {
                 if let Some(device_id) = msg.get("DeviceID").and_then(|v| v.as_signed_integer()) {
                     info!(device_id, "iOS USB device detached");
-                    if let Some(handle) = device_tasks.remove(&device_id) {
+                    if let Some(handle) = device_tasks.0.remove(&device_id) {
                         handle.abort();
                     }
                 }

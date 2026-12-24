@@ -123,10 +123,31 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   }
 
   @override
+  void didUpdateWidget(covariant TouchpadPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isConnected && !widget.isConnected) {
+      _cancelLongPressDrag();
+      if (_mode == _PadMode.dragging) {
+        widget.onButton(MouseButtonKind.left, MouseButtonAction.up);
+      }
+      _pointers.clear();
+      _pointerStarts.clear();
+      _ignoredPalmPointers.clear();
+      _pendingMoveX = _pendingMoveY = _pendingScrollX = _pendingScrollY = 0;
+      _lastScrollSampleX = _lastScrollSampleY = 0;
+      _inertiaVx = _inertiaVy = 0;
+      _setMode(_PadMode.idle);
+    }
+  }
+
+  @override
   void dispose() {
     _flushTimer?.cancel();
     _hudTimer?.cancel();
     _longPressDragTimer?.cancel();
+    if (_mode == _PadMode.dragging) {
+      widget.onButton(MouseButtonKind.left, MouseButtonAction.up);
+    }
     super.dispose();
   }
 
@@ -167,8 +188,13 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       _emitScroll(_pendingScrollX, _pendingScrollY);
       _pendingScrollX = 0;
       _pendingScrollY = 0;
-    } else if (_pointers.isEmpty &&
-        (_inertiaVx.abs() > 0.35 || _inertiaVy.abs() > 0.35)) {
+    } else if (_pointers.isNotEmpty) {
+      // Decay stale scroll sample when fingers pause on the pad so lifting does not trigger ghost inertia.
+      _lastScrollSampleX *= 0.5;
+      _lastScrollSampleY *= 0.5;
+      if (_lastScrollSampleX.abs() < 0.2) _lastScrollSampleX = 0;
+      if (_lastScrollSampleY.abs() < 0.2) _lastScrollSampleY = 0;
+    } else if (_inertiaVx.abs() > 0.35 || _inertiaVy.abs() > 0.35) {
       _emitScroll(_inertiaVx, _inertiaVy);
       _inertiaVx *= 0.84;
       _inertiaVy *= 0.84;
@@ -237,6 +263,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   }
 
   void _onPointerDown(PointerDownEvent e) {
+    if (!widget.isConnected) return;
     // Palm rejection: only ignore extreme-edge accidental grip on the first touch,
     // never drop the 2nd/3rd/4th finger of an active multi-finger gesture.
     if (_pointers.isEmpty && _isPalmEdgeTouch(e.localPosition)) {

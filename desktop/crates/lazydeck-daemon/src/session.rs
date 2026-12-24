@@ -26,10 +26,11 @@ impl Drop for SessionCounterGuard {
     }
 }
 
-// A cable pull or transport change during a drag must not leave the OS button down.
+// A cable pull or transport change during a drag or voice hold must not leave OS keys down.
 struct HeldButtons<'a> {
     input: &'a dyn InputBackend,
     buttons: Vec<MouseButtonKind>,
+    voice_held: bool,
 }
 
 impl Drop for HeldButtons<'_> {
@@ -37,7 +38,21 @@ impl Drop for HeldButtons<'_> {
         for button in self.buttons.drain(..) {
             let _ = self.input.mouse_button(button, MouseButtonAction::Up);
         }
+        if self.voice_held {
+            self.voice_held = false;
+            let _ = self.input.send_media("voice_hold_up");
+        }
     }
+}
+
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
+async fn write_frame_timed<W: tokio::io::AsyncWrite + Unpin>(
+    writer: &mut W,
+    frame: &Frame,
+) -> Result<()> {
+    tokio::time::timeout(WRITE_TIMEOUT, write_frame(writer, frame)).await??;
+    Ok(())
 }
 
 pub async fn handle_session(
@@ -70,7 +85,7 @@ async fn run_session(
     let nonce = generate_nonce_hex();
     let os_name = std::env::consts::OS.to_string();
 
-    write_frame(
+    write_frame_timed(
         &mut conn.stream,
         &Frame::AuthChallenge(AuthChallengePayload {
             nonce: nonce.clone(),
@@ -84,7 +99,7 @@ async fn run_session(
     // Wait for AUTH_RESPONSE within timeout
     let auth_frame = tokio::time::timeout(AUTH_TIMEOUT, read_frame(&mut conn.stream)).await??;
     let Some(Frame::AuthResponse(resp)) = auth_frame else {
-        let _ = write_frame(
+        let _ = write_frame_timed(
             &mut conn.stream,
             &Frame::AuthResult(AuthResultPayload {
                 ok: false,
@@ -98,7 +113,7 @@ async fn run_session(
     let current_token = config_rx.borrow().config.auth.token.clone();
     if !verify_hmac_hex(&current_token, &nonce, &resp.hmac) {
         warn!(peer = %conn.peer_label, client = %resp.client, "auth rejected: invalid token");
-        let _ = write_frame(
+        let _ = write_frame_timed(
             &mut conn.stream,
             &Frame::AuthResult(AuthResultPayload {
                 ok: false,
@@ -119,7 +134,7 @@ async fn run_session(
         "client authenticated"
     );
 
-    write_frame(
+    write_frame_timed(
         &mut conn.stream,
         &Frame::AuthResult(AuthResultPayload {
             ok: true,
@@ -129,7 +144,11 @@ async fn run_session(
     .await?;
 
     // Send initial config snapshot (with current audio input devices)
-    let initial_sync = config_rx.borrow_and_update().to_sync_payload(
+    let initial_snap = config_rx.borrow_and_update().clone();
+    if initial_snap.config.auth.token != current_token {
+        anyhow::bail!("auth token rotated during handshake");
+    }
+    let initial_sync = initial_snap.to_sync_payload(
         input.list_audio_inputs(),
         input
             .list_audio_input_devices()
@@ -137,11 +156,12 @@ async fn run_session(
             .map(|d| d.to_protocol())
             .collect(),
     );
-    write_frame(&mut conn.stream, &Frame::ConfigSync(initial_sync)).await?;
+    write_frame_timed(&mut conn.stream, &Frame::ConfigSync(initial_sync)).await?;
 
     let mut held = HeldButtons {
         input: input.as_ref().as_ref(),
         buttons: Vec::new(),
+        voice_held: false,
     };
     let (mut reader, mut writer) = tokio::io::split(&mut conn.stream);
     // Preserve partial frames while hot reloads interleave with fragmented input.
@@ -182,7 +202,7 @@ async fn run_session(
                         }
                     }
                     Frame::Ping(ts) => {
-                        write_frame(&mut writer, &Frame::Pong(ts)).await?;
+                        write_frame_timed(&mut writer, &Frame::Pong(ts)).await?;
                     }
                     Frame::Pong(_) => {}
                     Frame::ActionTrigger(req) => {
@@ -337,11 +357,15 @@ async fn run_session(
                             }
                             "__voice_hold_down" => {
                                 match input.send_media("voice_hold_down") {
-                                    Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
+                                    Ok(()) => {
+                                        held.voice_held = true;
+                                        ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() }
+                                    }
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
                                 }
                             }
                             "__voice_hold_up" => {
+                                held.voice_held = false;
                                 match input.send_media("voice_hold_up") {
                                     Ok(()) => ActionResultPayload { req_id: req.req_id, ok: true, message: String::new() },
                                     Err(err) => ActionResultPayload { req_id: req.req_id, ok: false, message: err.to_string() },
@@ -382,7 +406,7 @@ async fn run_session(
                                 }
                             }
                         };
-                        write_frame(&mut writer, &Frame::ActionResult(result)).await?;
+                        write_frame_timed(&mut writer, &Frame::ActionResult(result)).await?;
                     }
                     Frame::KeyText(p) => {
                         if let Err(err) = input.send_text(&p.text) {
@@ -407,7 +431,7 @@ async fn run_session(
                             .map(|d| d.to_protocol())
                             .collect(),
                     );
-                    write_frame(&mut writer, &Frame::ConfigSync(sync)).await?;
+                    write_frame_timed(&mut writer, &Frame::ConfigSync(sync)).await?;
                 }
             }
         }

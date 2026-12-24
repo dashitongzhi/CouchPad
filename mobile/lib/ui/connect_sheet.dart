@@ -196,35 +196,31 @@ class _ConnectSheetState extends State<ConnectSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 4),
-                    // Hardware finish switcher (Space Black vs Classic Silver MacBook Pro)
+            // Hardware finish switcher (Space Black vs Classic Silver MacBook Pro)
             _sectionTitle('Mac 机身外观'),
             const SizedBox(height: 8),
             Row(
               children: [
-                    Row(
-                      children: [
-                        _finishChip(
-                          LazyDeckFinish.system,
-                          '跟随',
-                          const Color(0xFF6E727A),
-                          const Color(0xFFE3E4E5),
-                        ),
-                        const SizedBox(width: 8),
-                        _finishChip(
-                          LazyDeckFinish.spaceBlack,
-                          '深空黑',
-                          const Color(0xFF1E1E24),
-                          const Color(0xFF35353E),
-                        ),
-                        const SizedBox(width: 8),
-                        _finishChip(
-                          LazyDeckFinish.silver,
-                          '经典银',
-                          const Color(0xFFE3E4E5),
-                          const Color(0xFF2C2C2E),
-                        ),
-                      ],
-                    ),
+                _finishChip(
+                  LazyDeckFinish.system,
+                  '跟随',
+                  const Color(0xFF6E727A),
+                  const Color(0xFFE3E4E5),
+                ),
+                const SizedBox(width: 8),
+                _finishChip(
+                  LazyDeckFinish.spaceBlack,
+                  '深空黑',
+                  const Color(0xFF1E1E24),
+                  const Color(0xFF35353E),
+                ),
+                const SizedBox(width: 8),
+                _finishChip(
+                  LazyDeckFinish.silver,
+                  '经典银',
+                  const Color(0xFFE3E4E5),
+                  const Color(0xFF2C2C2E),
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -484,8 +480,8 @@ class _ConnectSheetState extends State<ConnectSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ShadSlider(
-                    initialValue: _sensitivity,
-                    min: 0.6,
+                    initialValue: _sensitivity.clamp(0.5, 3.0),
+                    min: 0.5,
                     max: 3.0,
                     onChanged: (v) {
                       setState(() => _sensitivity = v);
@@ -812,6 +808,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
         final info = PairingInfo.fromJson(map);
         if (info.token.isNotEmpty) {
           _handled = true;
+          if (!mounted) return;
           Navigator.of(context).pop(info);
           return;
         }

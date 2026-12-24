@@ -82,14 +82,14 @@ void main() {
         ]),
       });
       final c = LazyDeckController();
+      addTearDown(c.dispose);
       await c.init();
       await c.removeSavedDevice('one');
-      c.dispose();
       final next = LazyDeckController();
+      addTearDown(next.dispose);
       await next.init();
       expect(next.token, isEmpty);
       expect(next.savedDevices.single.token, 'two');
-      next.dispose();
     },
   );
 }

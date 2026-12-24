@@ -93,6 +93,7 @@ internal class BleChannelHandler(private val activity: Activity, messenger: Bina
 
     private fun stop() {
         wanted = false
+        waiting = false
         val old = session
         session = null
         old?.close()
@@ -130,7 +131,8 @@ internal class BleChannelHandler(private val activity: Activity, messenger: Bina
             server = manager.openGattServer(activity, this) ?: return false
             val service = BluetoothGattService(SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
             service.addCharacteristic(BluetoothGattCharacteristic(RX,
-                BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE, BluetoothGattCharacteristic.PERMISSION_WRITE))
+                BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE,
+                BluetoothGattCharacteristic.PERMISSION_WRITE))
             tx.addDescriptor(BluetoothGattDescriptor(CCCD,
                 BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE))
             service.addCharacteristic(tx)
@@ -178,11 +180,12 @@ internal class BleChannelHandler(private val activity: Activity, messenger: Bina
         }
 
         override fun onDescriptorWriteRequest(device: BluetoothDevice, id: Int, descriptor: BluetoothGattDescriptor,
-            prepared: Boolean, respond: Boolean, offset: Int, value: ByteArray) = post {
-            val enable = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            prepared: Boolean, respond: Boolean, offset: Int, value: ByteArray?) = post {
+            val bytes = value ?: ByteArray(0)
+            val enable = bytes.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
             val valid = descriptor.uuid == CCCD && !prepared && offset == 0 &&
                 (peer == null || device == peer) &&
-                (enable || value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE))
+                (enable || bytes.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE))
             val status = if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED
             if (respond && server?.sendResponse(device, id, status, 0, null) != true) return@post
             if (!valid) return@post
@@ -195,12 +198,15 @@ internal class BleChannelHandler(private val activity: Activity, messenger: Bina
 
         override fun onCharacteristicWriteRequest(device: BluetoothDevice, id: Int,
             characteristic: BluetoothGattCharacteristic, prepared: Boolean, respond: Boolean,
-            offset: Int, value: ByteArray) = post {
+            offset: Int, value: ByteArray?) = post {
+            val bytes = value ?: ByteArray(0)
             val valid = device == peer && characteristic.uuid == RX && !prepared && offset == 0
             if (respond) server?.sendResponse(device, id,
                 if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_WRITE_NOT_PERMITTED, 0, null)
-            if (valid) sink?.success(mapOf("type" to "data", "bytes" to value))
+            if (valid && bytes.isNotEmpty()) sink?.success(mapOf("type" to "data", "bytes" to bytes))
         }
+
+        private var retryCount = 0
 
         fun send(bytes: ByteArray): Boolean {
             if (peer == null || bytes.size > (52428 - queue.size) * 20) return false
@@ -215,13 +221,24 @@ internal class BleChannelHandler(private val activity: Activity, messenger: Bina
             if (busy || queue.isEmpty()) return true
             val chunk = queue.first()
             try {
-                busy = if (Build.VERSION.SDK_INT >= 33) {
-                    gatt.notifyCharacteristicChanged(device, tx, false, chunk) == BluetoothStatusCodes.SUCCESS
+                val status = if (Build.VERSION.SDK_INT >= 33) {
+                    gatt.notifyCharacteristicChanged(device, tx, false, chunk)
                 } else {
                     tx.value = chunk
-                    gatt.notifyCharacteristicChanged(device, tx, false)
+                    if (gatt.notifyCharacteristicChanged(device, tx, false)) BluetoothStatusCodes.SUCCESS
+                    else BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY
                 }
-                return busy || fail("BLE notification rejected")
+                if (status == BluetoothStatusCodes.SUCCESS) {
+                    busy = true
+                    retryCount = 0
+                    return true
+                }
+                if (status == BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY && retryCount < 8) {
+                    retryCount += 1
+                    main.postDelayed({ if (session === this) flush() }, 25L)
+                    return true
+                }
+                return fail("BLE notification rejected ($status)")
             } catch (e: RuntimeException) {
                 return fail(e.toString())
             }

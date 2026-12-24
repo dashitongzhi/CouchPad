@@ -553,7 +553,7 @@ impl WindowsAudioController {
     }
 
     pub fn list_devices(&self) -> Vec<AudioInputDevice> {
-        let Ok(devices) = enumerate_windows_audio_inputs() else {
+        let Ok(mut devices) = enumerate_windows_audio_inputs() else {
             return Vec::new();
         };
 
@@ -562,11 +562,33 @@ impl WindowsAudioController {
         let stale_preferred = self.preferred_device_id.lock().ok().and_then(|g| g.clone());
         if let Some(pref_id) = stale_preferred {
             if let Some((fallback, _reason)) = reconcile_preferred_device(&devices, &pref_id) {
+                let mut switched = false;
                 if !fallback.is_default {
-                    let _ = set_windows_default_audio_endpoint(&fallback.id);
+                    // Only switch system default if preference hasn't been concurrently updated.
+                    let still_same = self
+                        .preferred_device_id
+                        .lock()
+                        .ok()
+                        .is_some_and(|g| g.as_deref() == Some(pref_id.as_str()));
+                    if still_same && set_windows_default_audio_endpoint(&fallback.id).is_ok() {
+                        switched = true;
+                    }
                 }
                 if let Ok(mut guard) = self.preferred_device_id.lock() {
-                    *guard = None;
+                    if guard.as_deref() == Some(pref_id.as_str()) {
+                        *guard = None;
+                    }
+                }
+                if switched {
+                    if let Ok(refreshed) = enumerate_windows_audio_inputs() {
+                        devices = refreshed;
+                    } else {
+                        for d in &mut devices {
+                            let is_fb = d.id == fallback.id;
+                            d.is_default = is_fb;
+                            d.is_default_communications = is_fb;
+                        }
+                    }
                 }
             }
         }

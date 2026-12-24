@@ -17,14 +17,30 @@ pub struct MdnsAdvertiser {
 }
 
 impl MdnsAdvertiser {
-    pub fn start(port: u16, advertise_ip: Option<Ipv4Addr>) -> Result<Self> {
+    pub fn start(port: u16, host_name: &str, advertise_ip: Option<Ipv4Addr>) -> Result<Self> {
         let mdns = ServiceDaemon::new()?;
-        let host = hostname::get()
+        let raw_host = hostname::get()
             .ok()
             .and_then(|h| h.into_string().ok())
             .unwrap_or_else(|| "lazydeck-host".to_string());
-        let instance_name = format!("LazyDeck-{}", host.split('.').next().unwrap_or("Host"));
-        let host_fqdn = format!("{}.local.", host.trim_end_matches(".local"));
+        let trimmed_name = host_name.trim();
+        let display_label = if !trimmed_name.is_empty() {
+            trimmed_name.to_string()
+        } else {
+            raw_host.split('.').next().unwrap_or("Host").to_string()
+        };
+        let instance_name = format!("LazyDeck-{}", display_label);
+        let fqdn_base = raw_host
+            .trim_end_matches('.')
+            .trim_end_matches(".local")
+            .trim_end_matches(".LOCAL")
+            .trim_end_matches('.');
+        let fqdn_base = if fqdn_base.is_empty() {
+            "lazydeck-host"
+        } else {
+            fqdn_base
+        };
+        let host_fqdn = format!("{}.local.", fqdn_base);
 
         let mut adv = Self {
             mdns,
@@ -35,6 +51,10 @@ impl MdnsAdvertiser {
         };
         adv.register(advertise_ip)?;
         Ok(adv)
+    }
+
+    pub fn shutdown(self) {
+        let _ = self.mdns.shutdown();
     }
 
     pub fn update_ip(&mut self, advertise_ip: Option<Ipv4Addr>) -> Result<bool> {
@@ -84,6 +104,7 @@ impl MdnsAdvertiser {
 
 pub async fn spawn_lan_listener(
     port: u16,
+    host_name: &str,
     enable_mdns: bool,
     advertise_ip: Option<Ipv4Addr>,
     tx: mpsc::Sender<IncomingConnection>,
@@ -92,7 +113,7 @@ pub async fn spawn_lan_listener(
     info!(port, advertise_ip = ?advertise_ip, "LAN TCP listener ready");
 
     let advertiser = if enable_mdns {
-        match MdnsAdvertiser::start(port, advertise_ip) {
+        match MdnsAdvertiser::start(port, host_name, advertise_ip) {
             Ok(adv) => {
                 info!(
                     service = MDNS_SERVICE_TYPE,

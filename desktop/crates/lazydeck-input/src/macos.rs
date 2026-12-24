@@ -141,17 +141,6 @@ extern "C" {
     ) -> bool;
 }
 
-#[link(name = "Carbon", kind = "framework")]
-extern "C" {
-    static kTISPropertyInputSourceID: *const c_void;
-    static kTISPropertyBundleID: *const c_void;
-    fn TISCopyCurrentKeyboardInputSource() -> *mut c_void;
-    fn TISGetInputSourceProperty(
-        input_source: *mut c_void,
-        property_key: *const c_void,
-    ) -> *const c_void;
-}
-
 #[repr(C)]
 struct AudioObjectPropertyAddress {
     m_selector: u32,
@@ -320,11 +309,14 @@ fn list_macos_audio_input_devices() -> Vec<AudioInputDevice> {
 
 fn set_macos_default_audio_input(target_name: &str) -> Result<()> {
     let trimmed = target_name.trim();
-    if trimmed.is_empty() || trimmed == "system" {
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("system") {
         return Ok(());
     }
     let devices = enumerate_macos_audio_inputs();
-    let Some((mut device_id, _)) = devices.into_iter().find(|(_, n)| n == trimmed) else {
+    let Some((mut device_id, _)) = devices
+        .into_iter()
+        .find(|(id, n)| n == trimmed || id.to_string() == trimmed)
+    else {
         bail!("audio input device not found: {}", trimmed);
     };
     unsafe {
@@ -382,13 +374,41 @@ fn read_macos_dictation_hotkey() -> Option<(u16, u64)> {
         return None;
     }
     let text = String::from_utf8_lossy(&out.stdout);
-    let idx = text.find("164 =")?;
-    let block = &text[idx..text.len().min(idx + 320)];
+    // Find standalone key `164 =` (preceded by start-of-string or whitespace, not `1164 =`)
+    let mut search_from = 0;
+    let key_idx = loop {
+        let rel = text[search_from..].find("164 =")?;
+        let abs = search_from + rel;
+        let boundary_ok = abs == 0
+            || text.as_bytes()[abs - 1].is_ascii_whitespace()
+            || text.as_bytes()[abs - 1] == b'{';
+        if boundary_ok {
+            break abs;
+        }
+        search_from = abs + 5;
+    };
+    let open_rel = text[key_idx..].find('{')?;
+    let mut depth = 0usize;
+    let mut close_rel = None;
+    for (offset, ch) in text[key_idx + open_rel..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    close_rel = Some(open_rel + offset + 1);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let block = &text[key_idx..key_idx + close_rel?];
     if !block.contains("enabled = 1") {
         return None;
     }
     let p_idx = block.find("parameters =")?;
-    let p_block = &block[p_idx..block.len().min(p_idx + 140)];
+    let p_block = &block[p_idx..];
     let nums: Vec<u64> = p_block
         .split(|c: char| !c.is_ascii_digit())
         .filter(|s| !s.is_empty())
@@ -400,21 +420,25 @@ fn read_macos_dictation_hotkey() -> Option<(u16, u64)> {
     None
 }
 
-static HELD_VOICE_KEYCODE: AtomicU16 = AtomicU16::new(0);
+const HELD_VOICE_NONE: u16 = 0xFFFE;
+const HELD_VOICE_APPLE_DICTATION: u16 = 0xFFFF;
+static HELD_VOICE_KEYCODE: AtomicU16 = AtomicU16::new(HELD_VOICE_NONE);
 static HELD_VOICE_IS_MOD: AtomicBool = AtomicBool::new(false);
 
+fn read_current_input_source_hint() -> String {
+    // Reading HIToolbox preferences via `defaults` avoids calling Carbon TIS APIs off the main thread
+    // (which triggers HIToolbox main-queue assertions on macOS 10.15+).
+    let out = Command::new("defaults")
+        .args(["read", "com.apple.HIToolbox", "AppleSelectedInputSources"])
+        .output();
+    match out {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_ascii_lowercase(),
+        _ => String::new(),
+    }
+}
+
 fn resolve_voice_key_spec() -> (u16, u64, bool, bool) {
-    let combined = unsafe {
-        let src = TISCopyCurrentKeyboardInputSource();
-        if src.is_null() {
-            String::new()
-        } else {
-            let sid = cf_string_to_rust(TISGetInputSourceProperty(src, kTISPropertyInputSourceID));
-            let bid = cf_string_to_rust(TISGetInputSourceProperty(src, kTISPropertyBundleID));
-            CFRelease(src);
-            format!("{} {}", sid, bid).to_ascii_lowercase()
-        }
-    };
+    let combined = read_current_input_source_hint();
 
     if combined.contains("wetype") {
         // 微信输入法 -> Left Control (keycode 59)
@@ -466,7 +490,7 @@ fn trigger_voice_hold_down() {
         post_modifier_tap(kc, flags);
         thread::sleep(Duration::from_millis(85));
         post_modifier_tap(kc, flags);
-        HELD_VOICE_KEYCODE.store(0xFFFF, Ordering::Relaxed);
+        HELD_VOICE_KEYCODE.store(HELD_VOICE_APPLE_DICTATION, Ordering::Relaxed);
         HELD_VOICE_IS_MOD.store(true, Ordering::Relaxed);
         return;
     }
@@ -488,12 +512,12 @@ fn trigger_voice_hold_down() {
 }
 
 fn trigger_voice_hold_up() {
-    let kc = HELD_VOICE_KEYCODE.swap(0, Ordering::Relaxed);
+    let kc = HELD_VOICE_KEYCODE.swap(HELD_VOICE_NONE, Ordering::Relaxed);
     let is_mod = HELD_VOICE_IS_MOD.swap(false, Ordering::Relaxed);
-    if kc == 0 {
+    if kc == HELD_VOICE_NONE {
         return;
     }
-    if kc == 0xFFFF {
+    if kc == HELD_VOICE_APPLE_DICTATION {
         // End Apple native dictation cleanly with Return/Done (single Fn tap ends dictation without invoking Siri)
         post_modifier_tap(63, K_CG_EVENT_FLAG_MASK_SECONDARY_FN);
         return;

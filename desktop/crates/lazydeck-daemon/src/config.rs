@@ -218,13 +218,10 @@ pub fn load_or_init_config(path: &Path) -> Result<AppConfig> {
     if cfg.auth.token.trim().is_empty() {
         let token = generate_token_hex();
         cfg.auth.token = token.clone();
-        // Replace empty token line in-place when possible so comments are preserved
-        let updated = if raw.contains("token: \"\"") {
-            raw.replacen("token: \"\"", &format!("token: \"{}\"", token), 1)
-        } else {
-            serde_yaml::to_string(&cfg)?
-        };
-        std::fs::write(path, updated)
+        // Replace empty token line inside the `auth:` section when possible so comments are preserved
+        let updated = replace_auth_token_in_yaml(&raw, &token)
+            .unwrap_or_else(|| serde_yaml::to_string(&cfg).unwrap_or_else(|_| raw.clone()));
+        write_config_atomic_secure(path, &updated)
             .with_context(|| format!("failed to persist generated token to {}", path.display()))?;
         info!(path = %path.display(), "generated and saved new pre-shared token");
     }
@@ -232,7 +229,81 @@ pub fn load_or_init_config(path: &Path) -> Result<AppConfig> {
     Ok(cfg)
 }
 
+fn replace_auth_token_in_yaml(raw: &str, token: &str) -> Option<String> {
+    let mut in_auth = false;
+    let mut replaced = false;
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let is_top_level = !line.starts_with(' ') && !line.starts_with('\t') && !trimmed.is_empty() && !trimmed.starts_with('#');
+        if is_top_level {
+            let key = trimmed.split('#').next().unwrap_or("").trim();
+            in_auth = key == "auth:";
+        }
+        if in_auth && !replaced && (line.starts_with(' ') || line.starts_with('\t')) {
+            let without_comment = trimmed.split('#').next().unwrap_or("").trim();
+            if let Some(rest) = without_comment.strip_prefix("token:") {
+                let val = rest.trim().trim_matches('"').trim_matches('\'');
+                if val.is_empty() {
+                    let indent_len = line.len() - line.trim_start().len();
+                    let indent = &line[..indent_len];
+                    out.push(format!("{}token: \"{}\"", indent, token));
+                    replaced = true;
+                    continue;
+                }
+            }
+        }
+        out.push(line.to_string());
+    }
+    if replaced {
+        let mut joined = out.join("\n");
+        if raw.ends_with('\n') {
+            joined.push('\n');
+        }
+        Some(joined)
+    } else {
+        None
+    }
+}
+
+fn write_config_atomic_secure(path: &Path, content: &str) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config.yaml");
+    let tmp_path = parent.join(format!(".{}.{}.tmp", file_name, std::process::id()));
+
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp_path)?;
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(&tmp_path, content)?;
+    }
+
+    std::fs::rename(&tmp_path, path)?;
+    Ok(())
+}
+
 pub fn validate_config(cfg: &AppConfig) -> Result<()> {
+    anyhow::ensure!(
+        cfg.touchpad.default_sensitivity.is_finite() && cfg.touchpad.default_sensitivity > 0.0,
+        "touchpad.default_sensitivity must be a positive finite number"
+    );
     anyhow::ensure!(cfg.groups.len() <= 64, "too many groups (max 64)");
     let mut group_ids = HashSet::new();
     let mut action_ids = HashSet::new();
@@ -260,13 +331,20 @@ pub fn validate_config(cfg: &AppConfig) -> Result<()> {
                 "action {} label cannot be empty",
                 item.id
             );
-            validate_action(&item.action).with_context(|| format!("action {}", item.id))?;
+            validate_action(&item.action, 0).with_context(|| format!("action {}", item.id))?;
         }
     }
     Ok(())
 }
 
-fn validate_action(action: &ActionSpec) -> Result<()> {
+const MAX_SEQUENCE_DEPTH: usize = 8;
+
+fn validate_action(action: &ActionSpec, depth: usize) -> Result<()> {
+    anyhow::ensure!(
+        depth <= MAX_SEQUENCE_DEPTH,
+        "action sequence nesting too deep (max {})",
+        MAX_SEQUENCE_DEPTH
+    );
     match action {
         ActionSpec::OpenUrl { url } => {
             anyhow::ensure!(!url.trim().is_empty(), "url cannot be empty")
@@ -291,7 +369,7 @@ fn validate_action(action: &ActionSpec) -> Result<()> {
             anyhow::ensure!(!steps.is_empty(), "sequence needs at least one step");
             anyhow::ensure!(steps.len() <= 32, "sequence has too many steps (max 32)");
             for step in steps {
-                validate_action(step)?;
+                validate_action(step, depth + 1)?;
             }
         }
     }

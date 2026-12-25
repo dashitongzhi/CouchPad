@@ -277,13 +277,53 @@ async fn main() -> Result<()> {
     if cli.android_usb {
         let phone = format!("tcp:{}", cfg.server.usb_mobile_port);
         let desktop = format!("tcp:{}", cfg.server.lan_port);
+        let mut stop_rx = shutdown_rx.clone();
         tokio::spawn(async move {
+            let mut logged_missing_adb = false;
+            let mut reverse_active = false;
             loop {
-                let mut adb = tokio::process::Command::new("adb");
+                if *stop_rx.borrow() {
+                    break;
+                }
+                let adb_bin = resolve_adb_binary();
+                let mut adb = tokio::process::Command::new(&adb_bin);
                 adb.args(["-d", "reverse", "--no-rebind", &phone, &desktop])
                     .kill_on_drop(true);
-                let _ = tokio::time::timeout(std::time::Duration::from_secs(4), adb.output()).await;
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                match tokio::time::timeout(std::time::Duration::from_secs(4), adb.output()).await {
+                    Ok(Ok(out)) if out.status.success() => {
+                        logged_missing_adb = false;
+                        if !reverse_active {
+                            info!(
+                                adb = %adb_bin.display(),
+                                phone = %phone,
+                                desktop = %desktop,
+                                "Android USB adb reverse ready"
+                            );
+                            reverse_active = true;
+                        }
+                    }
+                    Ok(Err(err)) if err.kind() == std::io::ErrorKind::NotFound => {
+                        reverse_active = false;
+                        if !logged_missing_adb {
+                            warn!(
+                                adb = %adb_bin.display(),
+                                "adb binary not found for --android-usb; install Android platform-tools or set LAZYDECK_ADB"
+                            );
+                            logged_missing_adb = true;
+                        }
+                    }
+                    _ => {
+                        reverse_active = false;
+                    }
+                }
+                tokio::select! {
+                    _ = stop_rx.changed() => {
+                        if *stop_rx.borrow() {
+                            break;
+                        }
+                    }
+                    _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
+                }
             }
         });
     }
@@ -369,6 +409,74 @@ async fn main() -> Result<()> {
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), t).await;
     }
     Ok(())
+}
+
+fn resolve_adb_binary() -> PathBuf {
+    #[cfg(windows)]
+    const BIN_NAME: &str = "adb.exe";
+    #[cfg(not(windows))]
+    const BIN_NAME: &str = "adb";
+
+    if let Ok(explicit) = std::env::var("LAZYDECK_ADB") {
+        let p = PathBuf::from(explicit.trim());
+        if p.is_file() {
+            return p;
+        }
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(BIN_NAME);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    for env_key in ["ANDROID_HOME", "ANDROID_SDK_ROOT"] {
+        if let Ok(root) = std::env::var(env_key) {
+            let candidate = PathBuf::from(root.trim())
+                .join("platform-tools")
+                .join(BIN_NAME);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let home_dir = PathBuf::from(home);
+            for rel in [
+                ".local/bin/adb",
+                "Library/Android/sdk/platform-tools/adb",
+                "Android/Sdk/platform-tools/adb",
+            ] {
+                let candidate = home_dir.join(rel);
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+        }
+        for fixed in ["/opt/homebrew/bin/adb", "/usr/local/bin/adb"] {
+            let candidate = PathBuf::from(fixed);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let candidate = PathBuf::from(local_app_data)
+                .join("Android")
+                .join("Sdk")
+                .join("platform-tools")
+                .join(BIN_NAME);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(BIN_NAME)
 }
 
 fn is_virtual_interface(name: &str) -> bool {

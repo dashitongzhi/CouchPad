@@ -25,6 +25,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
     private let permission = NSMenuItem()
     private let pairing = NSMenuItem()
     private let bluetooth = NSMenuItem()
+    private let androidUsb = NSMenuItem()
     private let toggle = NSMenuItem()
     private let restartItem = NSMenuItem()
     private let editConfig = NSMenuItem()
@@ -33,6 +34,8 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
 
     private var marker: URL { folder.appendingPathComponent("ble.enabled") }
     private var bleEnabled: Bool { FileManager.default.fileExists(atPath: marker.path) }
+    private var androidUsbMarker: URL { folder.appendingPathComponent("android-usb.enabled") }
+    private var androidUsbEnabled: Bool { FileManager.default.fileExists(atPath: androidUsbMarker.path) }
 
     private var configURL: URL {
         if let env = ProcessInfo.processInfo.environment["LAZYDECK_CONFIG"], !env.isEmpty {
@@ -80,6 +83,11 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         bluetooth.action = #selector(changeBluetooth)
         bluetooth.target = self
         menu.addItem(bluetooth)
+
+        androidUsb.title = "Android USB 自动映射 (adb)"
+        androidUsb.action = #selector(changeAndroidUsb)
+        androidUsb.target = self
+        menu.addItem(androidUsb)
 
         menu.addItem(.separator())
 
@@ -152,6 +160,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         store.onRequestAccessibility = { [weak self] in self?.requestAccessibility() }
         store.onToggleLogin = { [weak self] in self?.changeLogin() }
         store.onToggleBluetooth = { [weak self] in self?.changeBluetooth() }
+        store.onToggleAndroidUsb = { [weak self] in self?.changeAndroidUsb() }
         store.onRefreshAll = { [weak self] in self?.refreshStoreSnapshot() }
         store.onSaveConfig = { [weak self] cfg in
             guard let self else {
@@ -190,6 +199,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         store.lastClientLabel = lastClientLabel
         store.accessibilityGranted = AXIsProcessTrusted()
         store.bleEnabled = bleEnabled
+        store.androidUsbEnabled = androidUsbEnabled
         store.loginEnabled = (service.status == .enabled)
         store.loginNeedsApproval = (service.status == .requiresApproval)
     }
@@ -601,6 +611,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
         restartItem.isEnabled = running
         editConfig.isEnabled = FileManager.default.fileExists(atPath: resolvedConfigURL.path)
         bluetooth.state = bleEnabled ? .on : .off
+        androidUsb.state = androidUsbEnabled ? .on : .off
         toggle.title = running ? "停止服务" : "启动服务"
         login.title = service.status == .requiresApproval ? "登录时启动（待系统批准）" : "登录时启动"
         login.state = service.status == .enabled ? .on : (service.status == .requiresApproval ? .mixed : .off)
@@ -624,6 +635,25 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
             else { try Data().write(to: marker, options: .withoutOverwriting) }
             if child?.isRunning == true {
                 restartService()
+            } else {
+                syncStoreRuntimeState()
+            }
+        } catch { NSAlert(error: error).runModal() }
+    }
+
+    @objc private func changeAndroidUsb() {
+        do {
+            try ensureSupportDirectoryAndConfig()
+            if androidUsbEnabled { try FileManager.default.removeItem(at: androidUsbMarker) }
+            else { try Data().write(to: androidUsbMarker, options: .withoutOverwriting) }
+            if child?.isRunning == true {
+                restartService()
+                store.showBanner(
+                    androidUsbEnabled
+                        ? "已开启 Android USB 自动映射 (adb)，服务已重启"
+                        : "已关闭 Android USB 自动映射，服务已重启",
+                    isError: false
+                )
             } else {
                 syncStoreRuntimeState()
             }
@@ -807,11 +837,23 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
             process.currentDirectoryURL = folder
             var env = ProcessInfo.processInfo.environment
             env["NO_COLOR"] = "1"
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let extraPaths = [
+                "\(home)/.local/bin",
+                "\(home)/Library/Android/sdk/platform-tools",
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+            ]
+            let currentPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+            env["PATH"] = (extraPaths + [currentPath]).joined(separator: ":")
             process.environment = env
 
             var args = ["--config", configURL.path, "--no-qr"]
             if bleEnabled {
                 args.append("--ble")
+            }
+            if androidUsbEnabled {
+                args.append("--android-usb")
             }
             process.arguments = args
             process.standardOutput = pipe

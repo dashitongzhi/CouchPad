@@ -50,6 +50,7 @@ final class LazyDeckStore: ObservableObject {
     @Published var loginEnabled: Bool = false
     @Published var loginNeedsApproval: Bool = false
     @Published var bleEnabled: Bool = false
+    @Published var androidUsbEnabled: Bool = false
 
     @Published var detectedHost: String = "检测中…"
     @Published var detectedPort: Int = 19420
@@ -69,6 +70,7 @@ final class LazyDeckStore: ObservableObject {
     var onRequestAccessibility: (() -> Void)?
     var onToggleLogin: (() -> Void)?
     var onToggleBluetooth: (() -> Void)?
+    var onToggleAndroidUsb: (() -> Void)?
     var onRefreshAll: (() -> Void)?
     var onSaveConfig: ((EditableConfig) -> Result<String, Error>)?
     var onOpenConfigFile: (() -> Void)?
@@ -494,9 +496,25 @@ struct ControlCenterView: View {
 
                         Toggle(isOn: $store.config.enableUsbmux) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("USB 插线零延迟直连 (usbmuxd)")
+                                Text("USB 插线零延迟直连 (iPhone / usbmuxd)")
                                     .font(.system(size: 13))
                                 Text("插上数据线后自动建立最高优先级通道，绕过路由器波动")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .toggleStyle(.switch)
+
+                        Divider()
+
+                        Toggle(isOn: Binding(
+                            get: { store.androidUsbEnabled },
+                            set: { _ in store.onToggleAndroidUsb?() }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Android USB 自动映射 (adb)")
+                                    .font(.system(size: 13))
+                                Text("自动探测 adb 并维护反向映射端口（需授权单台 Android 设备 USB 调试，切换后立即重启生效）")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }

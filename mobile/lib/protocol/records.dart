@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart'
-    show AesGcm, SecretBox, SecretKey;
+    show AesGcm, SecretBox, SecretKeyData;
 import 'frame.dart';
 
 String clientNonce() {
@@ -16,10 +16,10 @@ String clientNonce() {
 
 class Records {
   final _cipher = AesGcm.with256bits();
-  final SecretKey key;
+  final SecretKeyData key;
   int _sequence = 0;
   Records(String token, String direction, String context)
-    : key = SecretKey(
+    : key = SecretKeyData(
         Hmac(
           sha256,
           utf8.encode(token),
@@ -32,13 +32,15 @@ class Records {
 
   Future<Uint8List> seal(Uint8List frame) async {
     final box = await _cipher.encrypt(frame, secretKey: key, nonce: _nonce());
-    return Uint8List.fromList([
-      254,
-      frame[1],
-      frame[2],
-      ...box.cipherText,
-      ...box.mac.bytes,
-    ]);
+    final ct = box.cipherText;
+    final mac = box.mac.bytes;
+    final out = Uint8List(3 + ct.length + mac.length);
+    out[0] = 254;
+    out[1] = frame[1];
+    out[2] = frame[2];
+    out.setRange(3, 3 + ct.length, ct);
+    out.setRange(3 + ct.length, out.length, mac);
+    return out;
   }
 
   Future<RawFrame> open(RawFrame record) async {

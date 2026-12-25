@@ -85,7 +85,13 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   DateTime _cycleStartTime = DateTime.now();
   DateTime? _lastSingleTapUpTime;
 
-  Timer? _flushTimer;
+  static const int _minEmitIntervalUs = 8000; // 125Hz immediate event-driven pacing
+  final Stopwatch _emitClock = Stopwatch()..start();
+  int _lastEmitUs = -_minEmitIntervalUs;
+  int _lastScrollEmitUs = 0;
+
+  Timer? _coalesceTimer;
+  Timer? _inertiaTimer;
   Timer? _hudTimer;
   Timer? _longPressDragTimer;
   String? _hudLabel;
@@ -116,10 +122,6 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   @override
   void initState() {
     super.initState();
-    _flushTimer = Timer.periodic(
-      const Duration(milliseconds: 16),
-      (_) => _onTick(),
-    );
   }
 
   @override
@@ -127,6 +129,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isConnected && !widget.isConnected) {
       _cancelLongPressDrag();
+      _coalesceTimer?.cancel();
+      _coalesceTimer = null;
+      _stopInertia();
       if (_mode == _PadMode.dragging) {
         widget.onButton(MouseButtonKind.left, MouseButtonAction.up);
       }
@@ -135,20 +140,100 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       _ignoredPalmPointers.clear();
       _pendingMoveX = _pendingMoveY = _pendingScrollX = _pendingScrollY = 0;
       _lastScrollSampleX = _lastScrollSampleY = 0;
-      _inertiaVx = _inertiaVy = 0;
       _setMode(_PadMode.idle);
     }
   }
 
   @override
   void dispose() {
-    _flushTimer?.cancel();
+    _coalesceTimer?.cancel();
+    _inertiaTimer?.cancel();
     _hudTimer?.cancel();
     _longPressDragTimer?.cancel();
     if (_mode == _PadMode.dragging) {
       widget.onButton(MouseButtonKind.left, MouseButtonAction.up);
     }
     super.dispose();
+  }
+
+  void _stopInertia() {
+    _inertiaTimer?.cancel();
+    _inertiaTimer = null;
+    _inertiaVx = 0;
+    _inertiaVy = 0;
+  }
+
+  void _startInertia() {
+    _inertiaTimer?.cancel();
+    _inertiaTimer = Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) {
+        if (!mounted || _pointers.isNotEmpty) {
+          _stopInertia();
+          return;
+        }
+        if (_inertiaVx.abs() <= 0.35 && _inertiaVy.abs() <= 0.35) {
+          _stopInertia();
+          return;
+        }
+        _emitScroll(_inertiaVx, _inertiaVy);
+        _inertiaVx *= 0.84;
+        _inertiaVy *= 0.84;
+        if (_inertiaVx.abs() <= 0.35) _inertiaVx = 0;
+        if (_inertiaVy.abs() <= 0.35) _inertiaVy = 0;
+        if (_inertiaVx == 0 && _inertiaVy == 0) {
+          _stopInertia();
+        }
+      },
+    );
+  }
+
+  void _scheduleFlush() {
+    final elapsed = _emitClock.elapsedMicroseconds - _lastEmitUs;
+    if (elapsed >= _minEmitIntervalUs) {
+      _coalesceTimer?.cancel();
+      _coalesceTimer = null;
+      _flushPending();
+    } else {
+      _coalesceTimer ??= Timer(
+        Duration(microseconds: _minEmitIntervalUs - elapsed),
+        () {
+          _coalesceTimer = null;
+          _flushPending();
+        },
+      );
+    }
+  }
+
+  void _flushPending() {
+    var emitted = false;
+    if (_pendingMoveX != 0 || _pendingMoveY != 0) {
+      final (dx, dy) = _accel.transform(
+        _pendingMoveX,
+        _pendingMoveY,
+        widget.sensitivity,
+      );
+      _pendingMoveX = 0;
+      _pendingMoveY = 0;
+      if (dx != 0 || dy != 0) {
+        widget.onMove(dx, dy);
+        emitted = true;
+      }
+    }
+
+    if (_pendingScrollX != 0 || _pendingScrollY != 0) {
+      _lastScrollSampleX = _pendingScrollX;
+      _lastScrollSampleY = _pendingScrollY;
+      _lastScrollEmitUs = _emitClock.elapsedMicroseconds;
+      _emitScroll(_pendingScrollX, _pendingScrollY);
+      _pendingScrollX = 0;
+      _pendingScrollY = 0;
+      emitted = true;
+    }
+
+    if (emitted) {
+      _lastEmitUs = _emitClock.elapsedMicroseconds;
+    }
   }
 
   void _cancelLongPressDrag() {
@@ -169,38 +254,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
   }
 
   void _onTick() {
-    if (_pendingMoveX != 0 || _pendingMoveY != 0) {
-      final (dx, dy) = _accel.transform(
-        _pendingMoveX,
-        _pendingMoveY,
-        widget.sensitivity,
-      );
-      _pendingMoveX = 0;
-      _pendingMoveY = 0;
-      if (dx != 0 || dy != 0) {
-        widget.onMove(dx, dy);
-      }
-    }
-
-    if (_pendingScrollX != 0 || _pendingScrollY != 0) {
-      _lastScrollSampleX = _pendingScrollX;
-      _lastScrollSampleY = _pendingScrollY;
-      _emitScroll(_pendingScrollX, _pendingScrollY);
-      _pendingScrollX = 0;
-      _pendingScrollY = 0;
-    } else if (_pointers.isNotEmpty) {
-      // Decay stale scroll sample when fingers pause on the pad so lifting does not trigger ghost inertia.
-      _lastScrollSampleX *= 0.5;
-      _lastScrollSampleY *= 0.5;
-      if (_lastScrollSampleX.abs() < 0.2) _lastScrollSampleX = 0;
-      if (_lastScrollSampleY.abs() < 0.2) _lastScrollSampleY = 0;
-    } else if (_inertiaVx.abs() > 0.35 || _inertiaVy.abs() > 0.35) {
-      _emitScroll(_inertiaVx, _inertiaVy);
-      _inertiaVx *= 0.84;
-      _inertiaVy *= 0.84;
-      if (_inertiaVx.abs() <= 0.35) _inertiaVx = 0;
-      if (_inertiaVy.abs() <= 0.35) _inertiaVy = 0;
-    }
+    _coalesceTimer?.cancel();
+    _coalesceTimer = null;
+    _flushPending();
   }
 
   void _emitScroll(double rawDx, double rawDy) {
@@ -271,8 +327,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       return;
     }
 
-    _inertiaVx = 0;
-    _inertiaVy = 0;
+    _stopInertia();
 
     _pointers[e.pointer] = e.localPosition;
     _pointerStarts[e.pointer] = e.localPosition;
@@ -385,6 +440,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
         case _PadMode.oneMove:
           _pendingMoveX += delta.dx;
           _pendingMoveY += delta.dy;
+          _scheduleFlush();
           break;
         case _PadMode.dragMaybe:
           if (dist >= _dragStartDist) {
@@ -398,6 +454,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
         case _PadMode.dragging:
           _pendingMoveX += delta.dx;
           _pendingMoveY += delta.dy;
+          _scheduleFlush();
           break;
         default:
           break;
@@ -472,6 +529,7 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       } else if (_mode == _PadMode.twoScroll) {
         _pendingScrollX += delta.dx * 0.5;
         _pendingScrollY += delta.dy * 0.5;
+        _scheduleFlush();
       }
     } else if (count >= 4 && _mode == _PadMode.fourFinger) {
       final spreadDelta = _currentMultiSpread() - _initialFourSpread;
@@ -502,7 +560,9 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
       _pointers.clear();
       _maxFingersInCycle = 0;
       _pendingMoveX = _pendingMoveY = _pendingScrollX = _pendingScrollY = 0;
-      _inertiaVx = _inertiaVy = 0;
+      _coalesceTimer?.cancel();
+      _coalesceTimer = null;
+      _stopInertia();
       _setMode(_PadMode.idle);
       return;
     }
@@ -556,9 +616,14 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
         break;
 
       case _PadMode.twoScroll:
-        if (_lastScrollSampleX.abs() > 1.2 || _lastScrollSampleY.abs() > 1.2) {
+        final staleScroll =
+            _emitClock.elapsedMicroseconds - _lastScrollEmitUs > 65000;
+        if (!staleScroll &&
+            (_lastScrollSampleX.abs() > 1.2 ||
+                _lastScrollSampleY.abs() > 1.2)) {
           _inertiaVx = _lastScrollSampleX.clamp(-24.0, 24.0);
           _inertiaVy = _lastScrollSampleY.clamp(-24.0, 24.0);
+          _startInertia();
         }
         break;
 
@@ -606,149 +671,165 @@ class _TouchpadPanelState extends State<TouchpadPanel> {
           onPointerCancel: _onPointerUpOrCancel,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(margin, 0, margin, margin),
-            child: ClipPath(
-              clipper: ShapeBorderClipper(shape: squircleShape),
-              child: CustomPaint(
-                foregroundPainter: _MacTrackpadChamferPainter(
-                  shape: squircleShape,
-                  isSilver: LazyDeckColors.current.brightness == Brightness.light,
-                  isDragging: isDragging,
-                  dragColor: LazyDeckColors.orange,
-                ),
-                child: Container(
-                  width: double.infinity,
-                  height: double.infinity,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        LazyDeckColors.trackpadGlassTop,
-                        LazyDeckColors.trackpadGlassBottom,
-                      ],
-                    ),
-                  ),
-                  child: Stack(
-                    children: [
-                      // Sub-micron chemically etched Force Touch glass: zero fake grain, dual optical sheen
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: const Alignment(-0.84, -1.0),
-                              end: const Alignment(0.84, 1.0),
-                              stops: const [0.0, 0.38, 0.72, 1.0],
-                              colors: [
-                                Colors.white.withValues(
-                                  alpha: LazyDeckColors.glassSheenOpacity,
-                                ),
-                                Colors.white.withValues(
-                                  alpha:
-                                      LazyDeckColors.current.brightness ==
-                                          Brightness.light
-                                      ? 0.08
-                                      : 0.018,
-                                ),
-                                Colors.transparent,
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: ClipPath(
+                      clipper: ShapeBorderClipper(shape: squircleShape),
+                      child: CustomPaint(
+                        foregroundPainter: _MacTrackpadChamferPainter(
+                          shape: squircleShape,
+                          isSilver:
+                              LazyDeckColors.current.brightness ==
+                              Brightness.light,
+                          isDragging: isDragging,
+                          dragColor: LazyDeckColors.orange,
                         ),
-                      ),
-                      // Broad top-left velvet glass diffuse highlight
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: RadialGradient(
-                              center: const Alignment(-0.64, -0.90),
-                              radius: 1.1,
-                              colors: [
-                                Colors.white.withValues(
-                                  alpha:
-                                      LazyDeckColors.current.brightness ==
-                                          Brightness.light
-                                      ? 0.10
-                                      : 0.03,
-                                ),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Subtle 6pt recessed top inner lip shadow
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 8,
-                        child: DecoratedBox(
+                        child: Container(
+                          width: double.infinity,
+                          height: double.infinity,
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                Colors.black.withValues(
-                                  alpha: LazyDeckColors.glassRecessOpacity,
-                                ),
-                                Colors.transparent,
+                                LazyDeckColors.trackpadGlassTop,
+                                LazyDeckColors.trackpadGlassBottom,
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                      if (!widget.isConnected)
-                        Center(
-                          child: Text(
-                            '未连接电脑',
-                            style: TextStyle(
-                              color: LazyDeckColors.textMuted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      // Transient macOS-style HUD pill on multi-finger gestures
-                      Positioned(
-                        top: 14,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: AnimatedOpacity(
-                            opacity: _hudLabel != null ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 150),
-                            child: _hudLabel == null
-                                ? const SizedBox.shrink()
-                                : Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: LazyDeckColors.hudPillBg,
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: LazyDeckColors.borderStrong,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _hudLabel!,
-                                      style: TextStyle(
-                                        color: LazyDeckColors.textPrimary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.2,
-                                      ),
+                          child: Stack(
+                            children: [
+                              // Sub-micron chemically etched Force Touch glass: zero fake grain, dual optical sheen
+                              Positioned.fill(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: const Alignment(-0.84, -1.0),
+                                      end: const Alignment(0.84, 1.0),
+                                      stops: const [0.0, 0.38, 0.72, 1.0],
+                                      colors: [
+                                        Colors.white.withValues(
+                                          alpha:
+                                              LazyDeckColors.glassSheenOpacity,
+                                        ),
+                                        Colors.white.withValues(
+                                          alpha:
+                                              LazyDeckColors
+                                                      .current
+                                                      .brightness ==
+                                                  Brightness.light
+                                              ? 0.08
+                                              : 0.018,
+                                        ),
+                                        Colors.transparent,
+                                        Colors.transparent,
+                                      ],
                                     ),
                                   ),
+                                ),
+                              ),
+                              // Broad top-left velvet glass diffuse highlight
+                              Positioned.fill(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      center: const Alignment(-0.64, -0.90),
+                                      radius: 1.1,
+                                      colors: [
+                                        Colors.white.withValues(
+                                          alpha:
+                                              LazyDeckColors
+                                                      .current
+                                                      .brightness ==
+                                                  Brightness.light
+                                              ? 0.10
+                                              : 0.03,
+                                        ),
+                                        Colors.transparent,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              // Subtle 6pt recessed top inner lip shadow
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                height: 8,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.black.withValues(
+                                          alpha:
+                                              LazyDeckColors.glassRecessOpacity,
+                                        ),
+                                        Colors.transparent,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (!widget.isConnected)
+                                Center(
+                                  child: Text(
+                                    '未连接电脑',
+                                    style: TextStyle(
+                                      color: LazyDeckColors.textMuted,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                // Transient macOS-style HUD pill on multi-finger gestures (outside glass RepaintBoundary)
+                Positioned(
+                  top: 14,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: AnimatedOpacity(
+                      opacity: _hudLabel != null ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 150),
+                      child: _hudLabel == null
+                          ? const SizedBox.shrink()
+                          : Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: LazyDeckColors.hudPillBg,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: LazyDeckColors.borderStrong,
+                                ),
+                              ),
+                              child: Text(
+                                _hudLabel!,
+                                style: TextStyle(
+                                  color: LazyDeckColors.textPrimary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );

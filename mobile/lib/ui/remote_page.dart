@@ -250,77 +250,78 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               ),
             ),
           ),
-          // Real MacBook Pro anodized aluminum: zero fake grain, 4-layer optical luminance layering
+          // Real MacBook Pro anodized aluminum: rasterize static 4-layer metallic background once
           Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.48, 1.0],
-                  colors: isSilver
-                      ? const [
-                          Color(0xFFDDE0E2),
-                          Color(0xFFD5D7DA),
-                          Color(0xFFCBCED1),
-                        ]
-                      : const [
-                          Color(0xFF242628),
-                          Color(0xFF202224),
-                          Color(0xFF1C1E20),
+            child: RepaintBoundary(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.48, 1.0],
+                        colors: isSilver
+                            ? const [
+                                Color(0xFFDDE0E2),
+                                Color(0xFFD5D7DA),
+                                Color(0xFFCBCED1),
+                              ]
+                            : const [
+                                Color(0xFF242628),
+                                Color(0xFF202224),
+                                Color(0xFF1C1E20),
+                              ],
+                      ),
+                    ),
+                  ),
+                  // Broad diffuse overhead metallic sheen
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(-0.56, -0.88),
+                        radius: 1.35,
+                        stops: const [0.0, 0.45, 1.0],
+                        colors: [
+                          Colors.white.withValues(alpha: isSilver ? 0.30 : 0.05),
+                          Colors.white.withValues(alpha: isSilver ? 0.10 : 0.018),
+                          Colors.transparent,
                         ],
-                ),
-              ),
-            ),
-          ),
-          // Broad diffuse overhead metallic sheen
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.56, -0.88),
-                  radius: 1.35,
-                  stops: const [0.0, 0.45, 1.0],
-                  colors: [
-                    Colors.white.withValues(alpha: isSilver ? 0.30 : 0.05),
-                    Colors.white.withValues(alpha: isSilver ? 0.10 : 0.018),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Subtle anodized seal clearcoat band
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.0, 0.24, 0.46, 1.0],
-                  colors: [
-                    Colors.transparent,
-                    Colors.white.withValues(alpha: isSilver ? 0.10 : 0.028),
-                    Colors.transparent,
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Gentle lower-deck natural luminance rolloff
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.55, 1.0],
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: isSilver ? 0.06 : 0.10),
-                  ],
-                ),
+                      ),
+                    ),
+                  ),
+                  // Subtle anodized seal clearcoat band
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.24, 0.46, 1.0],
+                        colors: [
+                          Colors.transparent,
+                          Colors.white.withValues(alpha: isSilver ? 0.10 : 0.028),
+                          Colors.transparent,
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Gentle lower-deck natural luminance rolloff
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.55, 1.0],
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: isSilver ? 0.06 : 0.10),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -456,11 +457,13 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             // Upper — Adaptive 4x3 Space Black Magic Keyboard
                             SizedBox(
                               height: deckH,
-                              child: DeckPanel(
-                                controller: widget.controller,
-                                editMode: _editMode,
-                                onToggleEditMode: _toggleEditMode,
-                                onOpenConnect: _openSettings,
+                              child: RepaintBoundary(
+                                child: DeckPanel(
+                                  controller: widget.controller,
+                                  editMode: _editMode,
+                                  onToggleEditMode: _toggleEditMode,
+                                  onOpenConnect: _openSettings,
+                                ),
                               ),
                             ),
                             // Draggable split handle (drag up/down to resize, double-tap to reset)
@@ -512,15 +515,17 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                             // Lower — Edge-to-edge full-bleed Force Touch glass trackpad
                             SizedBox(
                               height: padH,
-                              child: TouchpadPanel(
-                                sensitivity: widget.controller.sensitivity,
-                                naturalScroll: widget.controller.naturalScroll,
-                                isConnected: widget.controller.isConnected,
-                                onMove: widget.controller.sendMouseMove,
-                                onScroll: widget.controller.sendMouseScroll,
-                                onButton: widget.controller.sendMouseButton,
-                                onGestureAction:
-                                    widget.controller.triggerAction,
+                              child: RepaintBoundary(
+                                child: TouchpadPanel(
+                                  sensitivity: widget.controller.sensitivity,
+                                  naturalScroll: widget.controller.naturalScroll,
+                                  isConnected: widget.controller.isConnected,
+                                  onMove: widget.controller.sendMouseMove,
+                                  onScroll: widget.controller.sendMouseScroll,
+                                  onButton: widget.controller.sendMouseButton,
+                                  onGestureAction:
+                                      widget.controller.triggerAction,
+                                ),
                               ),
                             ),
                           ],

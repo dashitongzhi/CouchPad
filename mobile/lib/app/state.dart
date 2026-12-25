@@ -89,7 +89,9 @@ class LazyDeckController extends ChangeNotifier {
           _ => activeChannel,
         };
   String statusDetail = '未配对';
-  int? rttMs;
+  final ValueNotifier<int?> rttNotifier = ValueNotifier<int?>(null);
+  int? get rttMs => rttNotifier.value;
+  set rttMs(int? value) => rttNotifier.value = value;
 
   List<ActionGroupModel> groups = const [];
   List<DeckTile> deckTiles = const [];
@@ -152,8 +154,9 @@ class LazyDeckController extends ChangeNotifier {
         notifyListeners();
       },
       onRttUpdated: (rtt) {
-        rttMs = rtt;
-        notifyListeners();
+        if (rttNotifier.value != rtt) {
+          rttNotifier.value = rtt;
+        }
       },
       onActionResult: (ok, msg) {
         if (msg.isNotEmpty) {
@@ -639,6 +642,7 @@ class LazyDeckController extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     if (source != null) {
       voiceSource = source;
+      isMacVoiceActive = false;
       await prefs.setString(
         _kVoiceSource,
         source == VoiceInputSource.phoneMic ? 'phoneMic' : 'macMic',
@@ -646,6 +650,7 @@ class LazyDeckController extends ChangeNotifier {
     }
     if (triggerMode != null) {
       voiceTriggerMode = triggerMode;
+      isMacVoiceActive = false;
       final rawMode = switch (triggerMode) {
         VoiceTriggerMode.tapToggle => 'tapToggle',
         VoiceTriggerMode.holdToggle => 'holdToggle',
@@ -768,14 +773,18 @@ class LazyDeckController extends ChangeNotifier {
         _togglePhoneMicVoice();
         return;
       }
-      // Mac mic mode: ensure selected CoreAudio input device is active, then trigger IME-aware voice key
+      // Mac mic tap-toggle mode: desktop dictation is controlled by a stateless OS/IME
+      // hotkey and can auto-stop on silence, Esc/Return, or host changes, so never keep
+      // a guessed local toggle boolean that can invert against the real desktop state.
       if (selectedMacAudioInput.isNotEmpty &&
           selectedMacAudioInput != 'system') {
         _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
       }
       _client.triggerAction(id);
-      isMacVoiceActive = !isMacVoiceActive;
-      notifyListeners();
+      if (isMacVoiceActive) {
+        isMacVoiceActive = false;
+        notifyListeners();
+      }
       return;
     }
     _client.triggerAction(id);
@@ -852,6 +861,7 @@ class LazyDeckController extends ChangeNotifier {
   @override
   void dispose() {
     _speechSub?.cancel();
+    rttNotifier.dispose();
     _client.dispose();
     super.dispose();
   }

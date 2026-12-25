@@ -11,7 +11,7 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
     private var child: Process?
     private var logPipe: Pipe?
     private var logRawBuffer = Data()
-    private var activeSessions = 0
+    private var activeSessions = 0 { didSet { if activeSessions == 0 { store.legacySessions = 0 } } }
     private var lastClientLabel = ""
 
     private let store = LazyDeckStore()
@@ -754,6 +754,9 @@ final class Tray: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDeleg
     }
 
     private func parseDaemonLogLine(_ line: String) {
+        if let n = extractField("legacy_sessions", in: line).flatMap(Int.init) {
+            store.legacySessions = max(0, n)
+        }
         if line.contains("client authenticated") {
             if let n = extractField("active_sessions", in: line).flatMap(Int.init) {
                 activeSessions = n

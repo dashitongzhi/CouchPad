@@ -9,7 +9,7 @@
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
   <p>
-    <code>v0.3.0</code> ·
+    <code>v0.4.0</code> ·
     <code>iOS (Flutter + Swift Native)</code> ·
     <code>macOS &amp; Windows (Rust Daemon + Native Tray)</code> ·
     <code>USB / AWDL / LAN / BLE</code> ·
@@ -61,7 +61,9 @@ Switch instantly between **Space Black** and **Classic Silver** MacBook Pro hard
 
 ### 4. Direct Connections, Proxy-Safe LAN Discovery & macOS Control Center
 
-- **Seamless Priority Failover (`USB → AWDL → LAN → BLE`)**: Auto prefers USB, then Apple Network.framework peer-to-peer AWDL, then LAN, with optional BLE fallback. Switching connection modes on iPhone takes effect immediately.
+- **Rolling upgrades preserve existing pairing tokens.** Legacy v1 sessions are unencrypted. The mobile app permits v1 on the saved primary address, USB and BLE until a successful v2 session for that pairing. Protocol v2 uses AES-256-GCM with directional keys. Auto mode prefers USB, compares IP paths using RTT and jitter, and keeps optional BLE as a fallback. Authenticated standby links use additional power.
+- **Discovery and alternate paths.** Android discovers LAN services with NSD. Enter two comma-separated IP addresses to try an existing private overlay alongside the LAN connection. Both use the same port. A detected shared-address-space IP is a candidate only. Overlay routing and relaying depend on the overlay provider.
+- **Optional transports.** The daemon supports `--android-usb` for a single authorized adb device and `--awdl` or `--no-awdl` for the Mac bridge. On Windows, run `desktop/scripts/wifi-direct.ps1` in Windows PowerShell and manually join the temporary Wi-Fi Direct legacy network. This experimental script requires compatible drivers.
 - **Proxy/VPN TUN-Safe LAN Selection**: Automatically filters out `utun*`, `198.18.0.0/15` (Clash/Surge Fake-IP), and link-local virtual interfaces so QR codes and mDNS always advertise your real physical LAN IP.
 - **Native macOS Control Center (`LazyDeck.app`)**: Menu bar app paired with a native SwiftUI Control Center window — live connection status, embedded pairing QR code, one-click LAN address copy, visual sliders/toggles for sensitivity, natural scroll, ports, mDNS/USB/BLE, automatic Accessibility permission reload, login item toggle, and live daemon logs.
 
@@ -78,7 +80,7 @@ Grab the latest installers from [GitHub Releases](https://github.com/dashitongzh
 | Platform | Package | Notes |
 | --- | --- | --- |
 | **macOS (Desktop)** | `LazyDeck-macOS-arm64.dmg` | Drag `LazyDeck.app` to Applications; grant **Accessibility** permission from the menu bar icon and open **Show Pairing QR Code…** |
-| **Windows 10/11 (Desktop)** | `LazyDeck-Windows-x64.zip` | Extract to a permanent folder and run `LazyDeck.exe` (allow Windows Firewall on first launch); double-click the tray icon to scan the pairing QR code; includes native Windows keymaps, audio input switching & log viewer |
+| **Windows 10/11 (Desktop)** | `LazyDeck-Windows-x64.zip` | Extract to a permanent folder and run `LazyDeck.exe` (allow Windows Firewall on first launch); double-click the tray icon to open Control Center for pairing, touch, service settings and live logs; includes native Windows keymaps, audio input switching & log viewer |
 | **iOS (Mobile)** | `LazyDeck-iOS.ipa` | Sideload & sign with your Apple ID via AltStore / SideStore / Sideloadly (or build via Xcode below) |
 | **Android (Mobile)** | `LazyDeck-Android.apk` | Install directly; for USB direct mode, run `desktop/scripts/android-usb.sh` after plugging in |
 
@@ -150,6 +152,7 @@ LazyDeck/
 │   ├── scripts/
 │   │   ├── ControlCenterView.swift  # macOS native SwiftUI Control Center
 │   │   ├── Tray.swift               # macOS menu bar app & daemon lifecycle manager
+│   │   ├── ControlCenter.cs         # Windows Control Center
 │   │   ├── Tray.cs                  # Windows native system tray app & QR pairing dialog
 │   │   ├── release-macos.sh         # Build & sign LazyDeck.app bundle
 │   │   ├── release-windows.ps1      # Build & package LazyDeck-Windows-x64.zip
@@ -174,7 +177,7 @@ LazyDeck/
 ## Roadmap
 
 Core development prioritizes a first-class **macOS + iOS** experience. Planned future expansions (foundational abstractions are already in place in the repo):
-- **Windows 10/11 Desktop Enhancements**: Code-signed MSI/Winget installer and full graphical Control Center (native system tray, Windows shortcut presets, Core Audio input device switching, and `LazyDeck-Windows-x64.zip` packaging are available in v0.3.0);
+- **Windows 10/11 Desktop Enhancements**: Code-signed MSI/Winget installer (native system tray, Windows shortcut presets, Core Audio input device switching, and `LazyDeck-Windows-x64.zip` packaging are available in v0.3.0);
 - **Android Client**: Native streaming speech recognition, zero-script automatic USB forwarding, and signed release builds.
 
 ---

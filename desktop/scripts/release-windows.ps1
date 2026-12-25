@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $desktop = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $desktop
 $distRoot = Join-Path $repo 'dist'
@@ -27,12 +27,14 @@ try {
         '/codepage:65001',
         '/reference:System.Windows.Forms.dll',
         '/reference:System.Drawing.dll',
+        '/reference:System.Web.Extensions.dll',
         "/out:$out\LazyDeck.exe"
     )
     if (Test-Path -LiteralPath $iconPath) {
         $cscArgs += "/win32icon:$iconPath"
     }
     $cscArgs += 'scripts\Tray.cs'
+    $cscArgs += 'scripts\ControlCenter.cs'
 
     & $csc @cscArgs
     if ($LASTEXITCODE -ne 0) { throw "Tray build failed ($LASTEXITCODE)" }
@@ -48,7 +50,7 @@ LazyDeck for Windows (x64)
 1. 将本目录完整解压到固定文件夹（保持 LazyDeck.exe 与 lazydeck-daemon.exe 在同一目录）。
 2. 双击 LazyDeck.exe 启动托盘应用，系统托盘会出现 LazyDeck 图标。
 3. 首次启动如弹出 Windows Defender 防火墙提示，请勾选「专用网络」和「公用网络」并点击允许。
-4. 双击托盘图标（或右键 -> 显示配对二维码…），使用手机端 LazyDeck App 扫码即可连接。
+4. 双击托盘图标打开控制中心（或右键 -> 显示配对二维码…），使用手机端 LazyDeck App 扫码即可连接。
 
 常用说明
 --------
@@ -73,7 +75,9 @@ LazyDeck for Windows (x64)
     if (Test-Path -LiteralPath $zipPath) {
         Remove-Item -LiteralPath $zipPath -Force
     }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'wifi-direct.ps1') -Destination $out -Force
     Compress-Archive -Path @(
+        (Join-Path $out 'wifi-direct.ps1'),
         (Join-Path $out 'LazyDeck.exe'),
         (Join-Path $out 'lazydeck-daemon.exe'),
         (Join-Path $out 'README-Windows.txt')

@@ -138,7 +138,9 @@ class FrameStreamDecoder {
 
     while (data.length - offset >= 3) {
       final msgType = data[offset];
-      final len = data[offset + 1] | (data[offset + 2] << 8);
+      final len =
+          (data[offset + 1] | (data[offset + 2] << 8)) +
+          (msgType == 254 ? 19 : 0);
       if (data.length - offset < 3 + len) {
         break;
       }

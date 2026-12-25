@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-pub const PROTOCOL_VERSION: u8 = 1;
+pub const PROTOCOL_VERSION: u8 = 2;
 pub const MAX_PAYLOAD_LEN: usize = 65535;
 
 #[derive(Debug, Error)]
@@ -127,11 +127,15 @@ pub struct AuthChallengePayload {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AuthResponsePayload {
     pub hmac: String,
+    #[serde(default)]
+    pub client_nonce: Option<String>,
     pub client: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AuthResultPayload {
+    pub host: String,
+    pub os: String,
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,

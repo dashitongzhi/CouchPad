@@ -8,7 +8,15 @@
 
 ## Windows 10/11
 
-使用 Rust（MSVC 或 GNU + MinGW 工具链）与 .NET Framework 4.x 自带的 C# 编译器。在 PowerShell 中运行 `& .\desktop\scripts\release-windows.ps1`，会自动在 `dist\windows` 输出 `LazyDeck.exe`、`lazydeck-daemon.exe` 与说明文档，并打包生成 `dist\LazyDeck-Windows-x64.zip`。解压到固定目录后直接双击 `LazyDeck.exe`，双击通知区域图标即可弹出配对二维码，右键图标打开托盘菜单。产物未签名。
+使用 Rust（MSVC 或 GNU + MinGW 工具链）与 .NET Framework 4.x 自带的 C# 编译器。在 PowerShell 中运行 `& .\desktop\scripts\release-windows.ps1`，会自动在 `dist\windows` 输出 `LazyDeck.exe`、`lazydeck-daemon.exe` 与说明文档，并打包生成 `dist\LazyDeck-Windows-x64.zip`。解压到固定目录后直接双击 `LazyDeck.exe`，双击通知区域图标打开控制中心，右键可直接显示配对码。首次启动可用 `LazyDeck.exe --control-center` 直接进入控制中心。产物未签名。
+
+控制中心包含三个页面。
+
+- **连接与配对** 显示服务状态、已认证链路数、地址与二维码，可复制地址，设置登录启动及蓝牙备用连接。多条链路可能来自同一台手机。
+- **触控与服务** 调整灵敏度、自然滚动、电脑名称、广播地址、端口及 mDNS、iPhone USB、Android adb。触控单独保存时热更新，修改服务选项后会重启正在运行的服务。广播地址可选本机私有 IPv4，用于多网卡或移动热点。
+- **快捷键与日志** 浏览分组、打开配置文件与目录、查看和复制最近的日志。编辑 YAML 时保留配对令牌。
+
+托盘使用 `%LOCALAPPDATA%\LazyDeck`。配置页使用守护进程的 `--control-info` 获取摘要，原始脚本与配对令牌不在摘要内。
 
 Windows 端默认配置与手势已针对系统原生快捷键适配：任务总览 `Win+Tab`、窗口切换 `Ctrl+Alt+Tab`、显示桌面 `Win+D`、语音输入 `Win+H`、切换输入法 `Win+Space`、截屏 `Win+Shift+S`、三指左右切换虚拟桌面 `Win+Ctrl+Left/Right`，并支持通过 Windows Core Audio / MMDevice 枚举和切换麦克风输入设备。Android 插线后授权 USB 调试，在 PowerShell 运行 `adb reverse tcp:19421 tcp:19420`，对应手机 USB 端口和电脑 LAN 端口。
 

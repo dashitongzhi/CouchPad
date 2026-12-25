@@ -1037,6 +1037,7 @@ class _DeckPanelState extends State<DeckPanel> {
   }
 
   Widget _buildEmptyState() {
+    final paired = widget.controller.token.isNotEmpty;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -1054,7 +1055,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   color: LazyDeckColors.textPrimary, size: 28),
               const SizedBox(height: 12),
               Text(
-                '等待连接 Mac',
+                paired ? '正在连接 ${widget.controller.hostName}' : '等待连接电脑',
                 style: TextStyle(
                   color: LazyDeckColors.textPrimary,
                   fontSize: 15,
@@ -1063,7 +1064,7 @@ class _DeckPanelState extends State<DeckPanel> {
               ),
               const SizedBox(height: 6),
               Text(
-                '配对一次后自动记住设备，下次插线或局域网即连',
+                paired ? '已保留配对信息，网络恢复后会自动重连' : '配对一次后自动记住设备，下次插线或局域网即连',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: LazyDeckColors.textSecondary,
@@ -1078,7 +1079,7 @@ class _DeckPanelState extends State<DeckPanel> {
                   padding: EdgeInsets.only(right: 6),
                   child: Icon(lc.LucideIcons.qrCode, size: 15),
                 ),
-                child: const Text('扫码配对设备'),
+                child: Text(paired ? '连接设置' : '扫码配对设备'),
               ),
             ],
           ),

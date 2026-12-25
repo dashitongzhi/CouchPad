@@ -24,3 +24,5 @@ qrcode = { workspace = true }
 local-ip-address = { workspace = true }
 hostname = { workspace = true }
 clap = { workspace = true }
+aes-gcm = "0.10"
+hex = "0.4"

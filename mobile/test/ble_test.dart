@@ -1,3 +1,4 @@
+import 'package:lazydeck/protocol/records.dart';
 import 'dart:convert';
 import 'package:lazydeck/app/state.dart';
 import 'package:lazydeck/protocol/frame.dart';
@@ -13,11 +14,12 @@ void main() {
     const events = EventChannel('com.kral.lazydeck/ble_events');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final sent = <int>[];
+    final nonce = clientNonce();
+    final sent = <Uint8List>[];
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
-      if (call.method == 'send') sent.add((call.arguments as Uint8List).first);
+      if (call.method == 'send') sent.add(call.arguments as Uint8List);
       return true;
     });
     messenger.setMockMethodCallHandler(
@@ -53,20 +55,27 @@ void main() {
     );
     await emit({'type': 'connected'});
     final challenge = encodeJsonFrame(MsgType.authChallenge, {
-      'nonce': 'test',
+      'nonce': nonce,
+      'proto': 2,
       'host': 'PC',
     });
     await emit({'type': 'data', 'bytes': challenge.sublist(0, 2)});
     expect(sent, isEmpty);
     await emit({'type': 'data', 'bytes': challenge.sublist(2)});
-    expect(sent, [MsgType.authResponse]);
+    expect(sent.single.first, MsgType.authResponse);
+    final response = jsonDecode(utf8.decode(sent.single.sublist(3)));
+    final context = "$nonce:${response['client_nonce']}";
+    final server = Records('secret', 'server', context);
     await emit({
       'type': 'data',
-      'bytes': encodeJsonFrame(MsgType.authResult, {'ok': true}),
+      'bytes': await server.seal(
+        encodeJsonFrame(MsgType.authResult, {'ok': true}),
+      ),
     });
     expect(c.activeChannel, 'BLE');
     c.sendMouseMove(1, 2);
-    expect(sent, [MsgType.authResponse, MsgType.ping, MsgType.mouseMove]);
+    await Future<void>.delayed(Duration.zero);
+    expect(sent.map((e) => e.first), [MsgType.authResponse, 254, 254]);
     await c.stop();
     expect(calls.last, 'stop');
   });

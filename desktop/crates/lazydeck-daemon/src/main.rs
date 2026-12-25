@@ -1,5 +1,6 @@
 mod actions;
 mod config;
+mod records;
 mod session;
 
 use anyhow::Result;
@@ -38,6 +39,10 @@ struct Cli {
     #[arg(long, conflicts_with_all = ["validate", "no_qr", "pairing_qr_only"])]
     network_info: bool,
 
+    /// Safe settings and shortcut summaries for the local control center.
+    #[arg(long, conflicts_with_all=["validate","pairing_qr_only","network_info"])]
+    control_info: bool,
+
     /// Disable USB usbmuxd watcher
     #[arg(long)]
     no_usb: bool,
@@ -46,6 +51,15 @@ struct Cli {
     #[arg(long)]
     ble: bool,
 
+    /// Enable Apple peer discovery even when LAN advertising is off
+    #[arg(long, conflicts_with = "no_awdl")]
+    awdl: bool,
+    /// Disable Apple peer discovery independently
+    #[arg(long)]
+    no_awdl: bool,
+    /// Keep adb reverse configured for a single authorized USB device
+    #[arg(long, conflicts_with = "no_usb")]
+    android_usb: bool,
     /// Disable mDNS advertisement
     #[arg(long)]
     no_mdns: bool,
@@ -75,7 +89,7 @@ async fn main() -> Result<()> {
             .map_err(|e| anyhow::anyhow!("invalid YAML in {}: {}", cli.config.display(), e))?;
         config::validate_config(&cfg)?;
         cfg
-    } else if cli.pairing_qr_only || cli.network_info {
+    } else if cli.pairing_qr_only || cli.network_info || cli.control_info {
         // Never initialize, rewrite, or report YAML details from helper subprocesses.
         let cfg: config::AppConfig = std::fs::read(&cli.config)
             .ok()
@@ -122,6 +136,39 @@ async fn main() -> Result<()> {
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| "127.0.0.1".to_string());
 
+    if cli.control_info {
+        use config::ActionSpec;
+        use serde_json::json;
+        let groups = cfg
+            .groups
+            .iter()
+            .map(|group| {
+                let items = group
+                    .items
+                    .iter()
+                    .map(|item| {
+                        let detail = match &item.action {
+                            ActionSpec::Hotkey { keys } => keys.join(" + "),
+                            ActionSpec::OpenUrl { .. } => "打开链接".to_owned(),
+                            ActionSpec::Media { command } => command.clone(),
+                            ActionSpec::Shell { .. } => "本地脚本".to_owned(),
+                            ActionSpec::Sequence { steps } => {
+                                format!("组合动作 · {} 步", steps.len())
+                            }
+                        };
+                        json!({"label":item.label,"detail":detail})
+                    })
+                    .collect::<Vec<_>>();
+                json!({"name":group.name,"items":items})
+            })
+            .collect::<Vec<_>>();
+        println!(
+            "{}",
+            json!({"server":cfg.server,"touchpad":cfg.touchpad,"groups":groups,"host":lan_ip,"name":host_name})
+        );
+        return Ok(());
+    }
+
     if cli.network_info {
         let info = serde_json::json!({
             "host": lan_ip,
@@ -133,8 +180,19 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
+    let mut addresses = lan_ip.clone();
+    if let Ok(interfaces) = local_ip_address::list_afinet_netifas() {
+        for (_, ip) in interfaces {
+            if let IpAddr::V4(v4) = ip {
+                if matches!(v4.octets(), [100, 64..=127, _, _]) && v4.to_string() != lan_ip {
+                    addresses = format!("{lan_ip},{v4}");
+                    break;
+                }
+            }
+        }
+    }
     let pairing = PairingPayload {
-        host: &lan_ip,
+        host: &addresses,
         port: cfg.server.lan_port,
         usb_port: cfg.server.usb_mobile_port,
         token: &cfg.auth.token,
@@ -189,7 +247,7 @@ async fn main() -> Result<()> {
     {
         let mut stop_rx = shutdown_rx.clone();
         Some(tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(10));
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(2));
             ticker.tick().await;
             loop {
                 tokio::select! {
@@ -216,12 +274,25 @@ async fn main() -> Result<()> {
         spawn_usbmux_watcher(cfg.server.usb_mobile_port, conn_tx.clone());
     }
 
+    if cli.android_usb {
+        let phone = format!("tcp:{}", cfg.server.usb_mobile_port);
+        let desktop = format!("tcp:{}", cfg.server.lan_port);
+        tokio::spawn(async move {
+            loop {
+                let mut adb = tokio::process::Command::new("adb");
+                adb.args(["-d", "reverse", "--no-rebind", &phone, &desktop])
+                    .kill_on_drop(true);
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(4), adb.output()).await;
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            }
+        });
+    }
     if cli.ble {
         spawn_ble_central(conn_tx.clone());
     }
 
     // Supervise AWDL P2P bridge child when mDNS/Bonjour advertising is enabled (auto-restarts on exit)
-    let awdl_task = if mdns_enabled {
+    let awdl_task = if cli.awdl || (mdns_enabled && !cli.no_awdl) {
         let lan_port = cfg.server.lan_port;
         let awdl_host = host_name.clone();
         let mut stop_rx = shutdown_rx.clone();
@@ -262,8 +333,7 @@ async fn main() -> Result<()> {
     info!("LazyDeck daemon running. Press Ctrl+C to stop.");
 
     #[cfg(unix)]
-    let mut sigterm =
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
 
     loop {
         #[cfg(unix)]
@@ -413,6 +483,15 @@ fn pick_best_lan_ipv4(ifaces: &[(String, IpAddr)]) -> Option<Ipv4Addr> {
 
 fn detect_lan_ipv4() -> Option<Ipv4Addr> {
     if let Ok(ifaces) = local_ip_address::list_afinet_netifas() {
+        // Allow multi-homed hosts to explicitly select an assigned LAN address.
+        if let Some(ip) = std::env::var("LAZYDECK_LAN_IP")
+            .ok()
+            .and_then(|s| s.parse::<Ipv4Addr>().ok())
+        {
+            if ip.is_private() && ifaces.iter().any(|(_, addr)| *addr == IpAddr::V4(ip)) {
+                return Some(ip);
+            }
+        }
         if let Some(ip) = pick_best_lan_ipv4(&ifaces) {
             return Some(ip);
         }

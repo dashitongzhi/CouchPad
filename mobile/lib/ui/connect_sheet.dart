@@ -279,7 +279,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
             ],
             if (saved.isNotEmpty) ...[
               const SizedBox(height: 16),
-              _sectionTitle('已记住的 Mac（插线或近场自动直连）'),
+              _sectionTitle('已配对电脑（自动重连）'),
               const SizedBox(height: 8),
               ...saved.map((d) {
                 final isCurrent = d.token == widget.controller.token;
@@ -393,7 +393,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
                   '需在 Mac 控制中心开启「蓝牙备用通道 (BLE)」后使用。',
                 ConnectionMode.auto || ConnectionMode.autoBle =>
                   '优先 USB 有线，其次局域网无线直连。',
-                ConnectionMode.usbOnly => '使用数据线连接 Mac，首次插线请在 iPhone 上点击信任此电脑。',
+                ConnectionMode.usbOnly => '使用数据线连接电脑，首次插线请在 iPhone 上点击信任此电脑。',
                 ConnectionMode.lanOnly => '直连 Mac 局域网（支持普通 Wi-Fi 或 Tailscale）。',
               },
               style: TextStyle(color: LazyDeckColors.textSecondary, fontSize: 12),
@@ -432,7 +432,7 @@ class _ConnectSheetState extends State<ConnectSheet> {
               children: [
                 Expanded(
                   flex: 3,
-                  child: _labeledInput(_hostCtrl, '电脑 IP', '192.168.0.102'),
+                  child: _labeledInput(_hostCtrl, '电脑 IP，可用逗号加备用 IP', '192.168.0.102,100.64.0.2'),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

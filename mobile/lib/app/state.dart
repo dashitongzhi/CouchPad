@@ -75,13 +75,19 @@ class LazyDeckController extends ChangeNotifier {
   StreamSubscription<dynamic>? _speechSub;
 
   ConnectionStatus status = ConnectionStatus.disconnected;
+  final _updateNotified = <String>{};
   String activeChannel = '';
-  String get activeChannelLabel => switch (activeChannel) {
-    'USB' => 'USB',
-    'AWDL' || 'LAN' => '局域网',
-    'BLE' => '蓝牙',
-    _ => activeChannel,
-  };
+  String get activeChannelLabel => statusDetail.contains('未加密')
+      ? '旧版·未加密'
+      : switch (activeChannel) {
+          'USB' => 'USB',
+          'AWDL' => 'AWDL 直连',
+          'Bonjour' => 'Bonjour',
+          'VPN' => '组网 IP',
+          'LAN' => '局域网',
+          'BLE' => '蓝牙',
+          _ => activeChannel,
+        };
   String statusDetail = '未配对';
   int? rttMs;
 
@@ -102,6 +108,11 @@ class LazyDeckController extends ChangeNotifier {
         status = s;
         activeChannel = ch;
         statusDetail = detail ?? '';
+        if (s == ConnectionStatus.connected &&
+            statusDetail.contains('未加密') &&
+            _updateNotified.add(token)) {
+          _emitToast('已连接 $hostName，建议更新电脑端以启用加密');
+        }
         if (s != ConnectionStatus.connected) {
           rttMs = null;
           isMacVoiceActive = false;
@@ -148,6 +159,19 @@ class LazyDeckController extends ChangeNotifier {
         if (msg.isNotEmpty) {
           _emitToast(msg, isError: !ok);
         }
+      },
+      onResolved: (addresses, port) async {
+        final paired = token;
+        host = addresses;
+        lanPort = port;
+        notifyListeners();
+        final prefs = await SharedPreferences.getInstance();
+        if (paired != token || host != addresses) return;
+        await Future.wait([
+          prefs.setString(_kHost, host),
+          prefs.setInt(_kLanPort, lanPort),
+        ]);
+        if (paired == token) await _upsertCurrentDevice();
       },
       onHostIdentified: (detectedHost, detectedOs) {
         // Only fill hostName automatically if the user has not set a custom name
@@ -312,8 +336,8 @@ class LazyDeckController extends ChangeNotifier {
         } else if (type == 'stopped') {
           final wasRecording = isPhoneVoiceRecording;
           final cancelled = ev['cancelled'] == true;
-          final finalText =
-              ((ev['text'] as String?) ?? phoneVoicePreview).trim();
+          final finalText = ((ev['text'] as String?) ?? phoneVoicePreview)
+              .trim();
           isPhoneVoiceRecording = false;
           phoneVoicePreview = '';
           notifyListeners();
@@ -365,6 +389,7 @@ class LazyDeckController extends ChangeNotifier {
     await _client.configureAndStart(
       host: host,
       hostName: hostName,
+      targetOs: targetOs,
       lanPort: lanPort,
       usbPort: usbPort,
       token: token,
@@ -472,6 +497,7 @@ class LazyDeckController extends ChangeNotifier {
       await _client.configureAndStart(
         host: host,
         hostName: hostName,
+        targetOs: targetOs,
         lanPort: lanPort,
         usbPort: usbPort,
         token: token,
@@ -519,6 +545,7 @@ class LazyDeckController extends ChangeNotifier {
     await _client.configureAndStart(
       host: this.host,
       hostName: hostName,
+      targetOs: targetOs,
       lanPort: this.lanPort,
       usbPort: this.usbPort,
       token: this.token,
@@ -651,8 +678,7 @@ class LazyDeckController extends ChangeNotifier {
       phoneVoicePreview = '';
       notifyListeners();
       final text = await _speechMethod.invokeMethod<String>('stop') ?? '';
-      final trimmed =
-          (text.trim().isNotEmpty ? text : previewFallback).trim();
+      final trimmed = (text.trim().isNotEmpty ? text : previewFallback).trim();
       if (trimmed.isNotEmpty && trimmed != '正在聆听…再点一次发送') {
         sendText(trimmed);
         _emitToast('已发送：$trimmed');
@@ -697,8 +723,7 @@ class LazyDeckController extends ChangeNotifier {
       }
       return;
     }
-    if (selectedMacAudioInput.isNotEmpty &&
-        selectedMacAudioInput != 'system') {
+    if (selectedMacAudioInput.isNotEmpty && selectedMacAudioInput != 'system') {
       _client.triggerAction('__set_audio_input:$selectedMacAudioInput');
     }
     if (voiceTriggerMode == VoiceTriggerMode.holdToggle) {

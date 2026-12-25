@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../protocol/frame.dart';
+import '../protocol/records.dart';
 import '../protocol/models.dart';
 
 enum ConnectionMode { auto, usbOnly, lanOnly, autoBle, bleOnly }
@@ -21,6 +23,7 @@ class LazyDeckClient {
   final void Function(ConfigSyncModel config) onConfigSync;
   final void Function(int rttMs) onRttUpdated;
   final void Function(bool ok, String message) onActionResult;
+  final void Function(String hosts, int port)? onResolved;
   final void Function(String hostName, String osName)? onHostIdentified;
 
   LazyDeckClient({
@@ -29,13 +32,127 @@ class LazyDeckClient {
     required this.onRttUpdated,
     required this.onActionResult,
     this.onHostIdentified,
+    this.onResolved,
   });
 
   String _host = '';
+  final _discovered = <(String, int)>[];
+  int _cursor = 0;
+  Timer? _networkTimer;
+  String? _network;
+  Future<void> _watchNetwork(int epoch) async {
+    if (epoch != _epoch || _disposed || !_lan) return;
+    try {
+      if (isConnected) return;
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+      );
+      if (epoch != _epoch || isConnected) return;
+      final addresses = [
+        for (final i in interfaces)
+          for (final a in i.addresses) '${i.name}=${a.address}',
+      ]..sort();
+      final signature = addresses.join(',');
+      final changed = _network != null && _network != signature;
+      _network = signature;
+      if (changed) {
+        _cursor = 0;
+        _discovered.clear();
+        _retry.remove('LAN')?.cancel();
+        _retry.remove('WAN')?.cancel();
+        final discovery = _discovery;
+        _discovery = null;
+        await discovery?.cancel();
+        if (epoch != _epoch || isConnected) return;
+        if (_native.containsKey('AWDL')) await _pauseNative('AWDL');
+        if (epoch != _epoch || isConnected) return;
+      }
+      // A Windows hotspot is just a candidate. Only authenticated v2
+      // sessions may replace the primary address.
+      final hotspot = ('192.168.137.1', _lanPort);
+      if ((_targetOs == 'windows' || _hostName.toLowerCase() == 'windows') &&
+          !_addresses.contains(hotspot.$1) &&
+          !_discovered.contains(hotspot) &&
+          interfaces.any(
+            (i) =>
+                (i.name == 'en0' || i.name.startsWith('wlan')) &&
+                i.addresses.any((ip) => ip.address.startsWith('192.168.137.')),
+          )) {
+        _discovered.add(hotspot);
+      }
+    } on Exception {
+      // Keep using the saved address when the OS cannot list interfaces.
+    } finally {
+      if (epoch == _epoch && !_disposed) {
+        _networkTimer = Timer(
+          const Duration(seconds: 2),
+          () => _watchNetwork(epoch),
+        );
+        if (!isConnected) _discover();
+      }
+    }
+  }
+
+  StreamSubscription<dynamic>? _discovery;
+  List<String> get _addresses => _host
+      .split(',')
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .take(2)
+      .toList();
+  static bool _overlay(String host) {
+    final ip = InternetAddress.tryParse(host);
+    return ip != null &&
+        ip.type == InternetAddressType.IPv4 &&
+        ip.rawAddress[0] == 100 &&
+        (ip.rawAddress[1] & 192) == 64;
+  }
+
+  void _browse() {
+    if (!Platform.isAndroid || _discovery != null) return;
+    final epoch = _epoch;
+    _discovery = const EventChannel('com.kral.lazydeck/discovery')
+        .receiveBroadcastStream()
+        .listen(
+          (event) {
+            if (epoch != _epoch || event is! List || event.length != 2) return;
+            final address = event[0] as String;
+            final port = event[1] as int;
+            final ip = InternetAddress.tryParse(address);
+            if (ip == null ||
+                ip.isLoopback ||
+                ip.isMulticast ||
+                port <= 0 ||
+                port > 65535) {
+              return;
+            }
+            final endpoint = (address, port);
+            _discovered.remove(endpoint);
+            _discovered.insert(0, endpoint);
+            if (_discovered.length > 16) _discovered.removeLast();
+            if (_wanted('LAN')) {
+              _retry.remove('LAN')?.cancel();
+              _dial('LAN');
+            }
+          },
+          onError: (_) {
+            if (epoch == _epoch) {
+              _discovery?.cancel();
+              _discovery = null;
+              _later('NSD', 5000);
+            }
+          },
+        );
+  }
+
   String _hostName = '';
+  String _targetOs = '';
   int _lanPort = 19420;
   int _usbPort = 19421;
   String _token = '';
+  bool _requireV2 = false;
+  SharedPreferences? _prefs;
+  String get _pinKey => 'ld_v2_${computeHmacHex(_token, 'protocol-pin')}';
   ConnectionMode _mode = ConnectionMode.auto;
 
   int _epoch = 0, _reqSeq = 0;
@@ -47,7 +164,8 @@ class LazyDeckClient {
   final _clock = Stopwatch()..start();
   ServerSocket? _usbServer;
   _Link? _active;
-  Timer? _heartbeat;
+  final _held = <int>{};
+  int _lastSwitch = 0;
   Timer? _resumeProbe;
   Future<void> _shutdown = Future.value();
   bool get isConnected => _active != null;
@@ -57,10 +175,10 @@ class LazyDeckClient {
       _mode == ConnectionMode.auto || _mode == ConnectionMode.autoBle;
   bool get _usb => _auto || _mode == ConnectionMode.usbOnly;
   bool get _lan =>
-      (_auto || _mode == ConnectionMode.lanOnly) && _host.isNotEmpty;
-  static const _priority = ['BLE', 'LAN', 'AWDL', 'USB'];
+      (_auto || _mode == ConnectionMode.lanOnly) && _addresses.isNotEmpty;
+
   bool _wanted(String name) =>
-      _priority.indexOf(name) > _priority.indexOf(activeChannel);
+      _token.isNotEmpty && !_disposed && !_links.containsKey(name);
   bool _current(_Link l) => _links[l.name] == l;
   static MethodChannel _method(String name) =>
       MethodChannel('com.kral.lazydeck/${name.toLowerCase()}');
@@ -68,6 +186,7 @@ class LazyDeckClient {
   Future<void> configureAndStart({
     required String host,
     String hostName = '',
+    String targetOs = '',
     required int lanPort,
     required int usbPort,
     required String token,
@@ -77,17 +196,38 @@ class LazyDeckClient {
     final epoch = _epoch;
     await pending;
     if (epoch != _epoch || _disposed) return;
+    if (Platform.isIOS || Platform.isAndroid) {
+      _prefs = await SharedPreferences.getInstance();
+      if (epoch != _epoch || _disposed) return;
+    }
     _host = host.trim();
     _hostName = hostName.trim();
+    _targetOs = targetOs;
     _token = token.trim();
+    _requireV2 = _prefs?.getBool(_pinKey) ?? false;
     _lanPort = lanPort;
     _usbPort = usbPort;
     _mode = mode;
+    // Optional launch-time address hint for migration. Never replace a saved
+    // address before the peer proves possession of the pairing secret.
+    final hint = InternetAddress.tryParse(
+      Platform.environment['LAZYDECK_LAN_IP'] ?? '',
+    );
+    if (hint != null &&
+        hint.type == InternetAddressType.IPv4 &&
+        !hint.isLoopback &&
+        !hint.isMulticast &&
+        hint.address != _addresses.firstOrNull) {
+      _discovered.add((hint.address, lanPort));
+    }
     if (_token.isEmpty) {
       onStatusChanged(ConnectionStatus.disconnected, '', '请先扫码配对');
       return;
     }
-    onStatusChanged(ConnectionStatus.listening, '', '正在查找 Mac…');
+    if (_lan && (Platform.isAndroid || Platform.isIOS)) {
+      unawaited(_watchNetwork(epoch));
+    }
+    onStatusChanged(ConnectionStatus.listening, '', '正在查找电脑…');
     _discover();
   }
 
@@ -100,7 +240,11 @@ class LazyDeckClient {
         _listenUsb();
       }
     }
-    if (_lan && _wanted('LAN')) _dial('LAN');
+    if (_lan) {
+      if (!_retry.containsKey('NSD')) _browse();
+      if (_wanted('LAN')) _dial('LAN');
+      if (_addresses.length > 1 && _wanted('WAN')) _dial('WAN');
+    }
     if ((_auto || _mode == ConnectionMode.lanOnly) &&
         Platform.isIOS &&
         _wanted('AWDL')) {
@@ -116,13 +260,20 @@ class LazyDeckClient {
     if (_disposed || _token.isEmpty) return;
     final l = _active;
     if (l != null) {
-      // Fast 650ms wake-up liveness check: if iOS backgrounding froze the socket,
-      // drop it immediately instead of waiting 4-6s for the 2s heartbeat cycle.
+      // Fast 450ms wake-up liveness check: if iOS backgrounding froze the socket,
+      // Give the resumed session a fresh probe deadline.
       _resumeProbe?.cancel();
       final sent = _clock.elapsedMilliseconds;
+      for (final standby in _links.values) {
+        if (standby != l && standby.ready) {
+          standby.pending = null;
+          standby.lastPong = null;
+          _ping(standby);
+        }
+      }
       l.pending = sent;
       _write(l, encodePing(sent));
-      _resumeProbe = Timer(const Duration(milliseconds: 650), () {
+      _resumeProbe = Timer(const Duration(milliseconds: 450), () {
         if (_active == l && l.pending == sent) {
           _lost(l, '唤醒重连中…', true);
         }
@@ -134,6 +285,7 @@ class LazyDeckClient {
     await configureAndStart(
       host: _host,
       hostName: _hostName,
+      targetOs: _targetOs,
       lanPort: _lanPort,
       usbPort: _usbPort,
       token: _token,
@@ -144,12 +296,18 @@ class LazyDeckClient {
   Future<void> stop() {
     _epoch++;
     _token = '';
-    _heartbeat?.cancel();
+    _held.clear();
     _resumeProbe?.cancel();
     for (final timer in _retry.values) {
       timer.cancel();
     }
     _retry.clear();
+    _discovered.clear();
+    _cursor = 0;
+    _networkTimer?.cancel();
+    _network = null;
+    final discovery = _discovery;
+    _discovery = null;
     _dialing.clear();
     // Socket.destroy can synchronously deliver onDone.
     final closing = _links.values.toList();
@@ -162,6 +320,7 @@ class LazyDeckClient {
     _usbServer = null;
     final native = _native.keys.toList();
     return _shutdown = Future.wait<void>([
+      if (discovery != null) discovery.cancel().catchError((_) {}),
       _shutdown.catchError((_) {}),
       if (server != null) server.close().then((_) {}).catchError((_) {}),
       for (final name in native) _stopNative(name),
@@ -248,13 +407,23 @@ class LazyDeckClient {
     }
     final epoch = _epoch;
     final usb = name == 'USB';
+    final addresses = _addresses;
+    final choices = [
+      ..._discovered.where((e) => e != (addresses.firstOrNull, _lanPort)),
+      if (addresses.isNotEmpty) (addresses.first, _lanPort),
+    ];
+    final destination = usb
+        ? ('127.0.0.1', _usbPort)
+        : name == 'WAN'
+        ? (addresses[1], _lanPort)
+        : choices[_cursor++ % choices.length];
     if (!isConnected && (!usb || !_auto)) {
       onStatusChanged(ConnectionStatus.connecting, name, '正在连接 $name');
     }
     try {
       final socket = await Socket.connect(
-        usb ? '127.0.0.1' : _host,
-        usb ? _usbPort : _lanPort,
+        destination.$1,
+        destination.$2,
         timeout: const Duration(milliseconds: 1800),
       );
       if (epoch != _epoch || !_wanted(name)) {
@@ -262,6 +431,15 @@ class LazyDeckClient {
         return;
       }
       _attach(name, socket);
+      if (!usb) {
+        final link = _links[name];
+        link?.route = _overlay(destination.$1)
+            ? 'VPN'
+            : name == 'WAN'
+            ? '备用 IP'
+            : 'LAN';
+        if (name == 'LAN') link?.endpoint = destination;
+      }
     } catch (_) {
       if (epoch == _epoch && _wanted(name)) {
         if (!isConnected && (!usb || !_auto)) {
@@ -271,7 +449,7 @@ class LazyDeckClient {
             usb ? '等待 adb reverse' : '局域网未连通，正在重试',
           );
         }
-        _later(name);
+        _later(name, name == "LAN" && choices.length > 1 ? 150 : 1400);
       }
     } finally {
       if (epoch == _epoch) _dialing.remove(name);
@@ -319,7 +497,14 @@ class LazyDeckClient {
           final l = _links[name];
           switch (event['type']) {
             case 'connected':
-              if (l == null && _wanted(name)) _attach(name, null);
+              if (l == null && _wanted(name)) {
+                _attach(name, null);
+                if (name == 'AWDL') {
+                  _links[name]?.route = event['route'] == 'AWDL'
+                      ? 'AWDL'
+                      : 'Bonjour';
+                }
+              }
             case 'disconnected':
               if (l != null) _lost(l);
             case 'data':
@@ -363,83 +548,219 @@ class LazyDeckClient {
   void _receive(_Link l, Uint8List data) {
     if (!_current(l)) return;
     try {
-      l.decoder.add(data, (frame) {
-        if (!_current(l)) return;
-        if (l != _active) {
-          final json = frame.decodeJson();
-          if (frame.msgType == MsgType.authChallenge && l.host == null) {
-            final nonce = json['nonce'] as String;
-            if (nonce.isEmpty) throw const FormatException();
-            l.host = json['host'] as String? ?? '';
-            l.os = json['os'] as String? ?? 'macos';
-            _write(
-              l,
-              encodeJsonFrame(MsgType.authResponse, {
-                'hmac': computeHmacHex(_token, nonce),
-                'client': Platform.isIOS ? 'iPhone' : 'Android',
-              }),
-            );
-          } else if (frame.msgType == MsgType.authResult &&
-              l.host != null &&
-              json['ok'] == true) {
-            _promote(l);
-          } else {
-            _lost(l, '配对失败，请核对电脑或重新扫码');
-          }
-          return;
-        }
-        if (l == _active) {
-          _resumeProbe?.cancel();
-        }
-        switch (frame.msgType) {
-          case MsgType.configSync:
-            onConfigSync(ConfigSyncModel.fromJson(frame.decodeJson()));
-          case MsgType.ping:
-            _write(l, encodePong(frame.decodeUint64Le()));
-          case MsgType.pong:
-            final sent = frame.decodeUint64Le();
-            if (sent == l.pending) {
-              l.pending = null;
-              onRttUpdated((_clock.elapsedMilliseconds - sent).clamp(0, 9999));
-            }
-          case MsgType.actionResult:
-            final json = frame.decodeJson();
-            onActionResult(
-              json['ok'] == true,
-              json['message'] as String? ?? '',
-            );
-        }
+      l.decoder.add(data, (wire) {
+        l.receiving = l.receiving
+            .then((_) async {
+              if (!_current(l)) return;
+              final frame = l.inbound == null
+                  ? wire
+                  : await l.inbound!.open(wire);
+              if (!_current(l)) return;
+              if (!l.ready) {
+                final json = frame.decodeJson();
+                if (frame.msgType == MsgType.authChallenge &&
+                    l.inbound == null &&
+                    !l.legacy) {
+                  final nonce = json['nonce'] as String;
+                  // Bonjour can return a different paired computer. Never try
+                  // this pairing's credentials on an unrelated standby peer.
+                  final knownOs = _active?.os ?? _targetOs;
+                  final peerOs = json['os'];
+                  if (l.name == 'AWDL' &&
+                      knownOs.isNotEmpty &&
+                      peerOs is String &&
+                      peerOs != knownOs &&
+                      (_active != null ||
+                          _hostName.isNotEmpty && _hostName != 'MacBook')) {
+                    _lost(l, '正在查找已配对电脑');
+                    return;
+                  }
+                  if (json['proto'] == 1) {
+                    final knownAddress =
+                        l.name == 'LAN' &&
+                        l.endpoint == (_addresses.firstOrNull, _lanPort);
+                    if (_requireV2 ||
+                        !(knownAddress || l.name == 'USB' || l.name == 'BLE') ||
+                        !RegExp(r'^[a-f0-9]{64}$').hasMatch(nonce)) {
+                      _lost(l, '旧版服务，请使用已保存的地址或更新电脑端');
+                      return;
+                    }
+                    l.legacy = true;
+                    l.host = json['host'] as String? ?? '';
+                    l.os = json['os'] as String? ?? 'macos';
+                    _write(
+                      l,
+                      encodeJsonFrame(MsgType.authResponse, {
+                        'hmac': computeHmacHex(_token, nonce),
+                        'client': Platform.isIOS ? 'iPhone' : 'Android',
+                      }),
+                    );
+                    return;
+                  }
+                  if (json['proto'] != 2 ||
+                      !RegExp(r'^[a-f0-9]{64}$').hasMatch(nonce)) {
+                    _lost(l, '请同步更新电脑端和手机端');
+                    return;
+                  }
+                  final random = clientNonce();
+                  final context = '$nonce:$random';
+                  l.inbound = Records(_token, 'server', context);
+
+                  _write(
+                    l,
+                    encodeJsonFrame(MsgType.authResponse, {
+                      'client_nonce': random,
+                      'hmac': computeHmacHex(_token, 'LD2:auth:$context'),
+                      'client': Platform.isIOS ? 'iPhone' : 'Android',
+                    }),
+                  );
+                  l.outbound = Records(_token, "client", context);
+                } else if (frame.msgType == MsgType.authResult &&
+                    (l.inbound != null || l.legacy && !_requireV2) &&
+                    json['ok'] == true) {
+                  if (!l.legacy) {
+                    l.host = json['host'] as String? ?? '';
+                    l.os = json['os'] as String? ?? 'macos';
+                    if (!_requireV2) {
+                      _requireV2 = true;
+                      unawaited(_prefs?.setBool(_pinKey, true));
+                    }
+                  }
+                  l.ready = true;
+                  final endpoint = l.endpoint;
+                  if (!l.legacy &&
+                      endpoint != null &&
+                      _discovered.contains(endpoint) &&
+                      (_addresses.first != endpoint.$1 ||
+                          _lanPort != endpoint.$2)) {
+                    final backup = _addresses.reversed
+                        .where((e) => e != endpoint.$1)
+                        .take(1);
+                    _host = [endpoint.$1, ...backup].join(',');
+                    _lanPort = endpoint.$2;
+                    onResolved?.call(_host, _lanPort);
+                  }
+                  l.timeout?.cancel();
+                  if (_active == null ||
+                      (_held.isEmpty &&
+                          (l.name == 'USB' ||
+                              _active!.name == 'BLE' && l.name != 'BLE'))) {
+                    _promote(l);
+                  }
+                  if (!l.legacy) {
+                    if (_active?.legacy == true) _promote(l);
+                    for (final old
+                        in _links.values
+                            .where((peer) => peer.legacy)
+                            .toList()) {
+                      _lost(old);
+                    }
+                  }
+                  l.timer = Timer.periodic(
+                    Duration(milliseconds: l.name == 'BLE' ? 1000 : 300),
+                    (_) => _ping(l),
+                  );
+                  _ping(l);
+                } else {
+                  _lost(l, '该连接未通过验证，正在查找已配对电脑');
+                }
+                return;
+              }
+              if (l == _active) {
+                _resumeProbe?.cancel();
+              }
+              switch (frame.msgType) {
+                case MsgType.configSync:
+                  l.config = ConfigSyncModel.fromJson(frame.decodeJson());
+                  if (l == _active) onConfigSync(l.config!);
+                case MsgType.ping:
+                  _write(l, encodePong(frame.decodeUint64Le()));
+                case MsgType.pong:
+                  final sent = frame.decodeUint64Le();
+                  if (sent == l.pending) {
+                    l.pending = null;
+                    final sample = (_clock.elapsedMilliseconds - sent).clamp(
+                      0,
+                      9999,
+                    );
+                    final previous = l.previous;
+                    if (previous != null) {
+                      l.jitter =
+                          l.jitter * 0.75 + (sample - previous).abs() * 0.25;
+                    }
+                    l.previous = sample;
+                    l.score = l.score == null
+                        ? sample.toDouble()
+                        : l.score! * 0.75 + sample * 0.25;
+                    l.lastPong = _clock.elapsedMilliseconds;
+                    if (l == _active) {
+                      onRttUpdated(sample);
+                    } else {
+                      _compare(l);
+                    }
+                  }
+                case MsgType.actionResult:
+                  final json = frame.decodeJson();
+                  onActionResult(
+                    json['ok'] == true,
+                    json['message'] as String? ?? '',
+                  );
+              }
+            })
+            .catchError((Object _) {
+              _lost(l, '认证或数据校验失败，请检查配对');
+            });
       });
     } catch (_) {
       _lost(l, '连接数据异常，正在重试');
     }
   }
 
-  void _promote(_Link l) {
-    if (!_wanted(l.name)) {
-      _lost(l);
+  void _compare(_Link l) {
+    final current = _active;
+    if (current == null) {
+      _promote(l);
       return;
     }
-    l.timeout?.cancel();
-    _active = l;
-    for (final other in _links.values.toList()) {
-      if (other != l && !_wanted(other.name)) _discard(other);
+    if (_held.isNotEmpty || current.name == 'USB' || l.name == 'BLE') {
+      l.wins = 0;
+      return;
     }
-    for (final name in _native.keys.toList()) {
-      if (name != l.name && !_wanted(name)) _pauseNative(name);
+    if (l.name == 'USB' || current.name == 'BLE') {
+      _promote(l);
+      return;
+    }
+    if (current.score != null && l.rank + 5 < current.rank * 0.8) {
+      if (++l.wins >= 3 && _clock.elapsedMilliseconds - _lastSwitch >= 2500) {
+        _promote(l);
+      }
+    } else {
+      l.wins = 0;
+    }
+  }
+
+  void _promote(_Link l) {
+    _lastSwitch = _clock.elapsedMilliseconds;
+    _active = l;
+    for (final peer in _links.values) {
+      peer.wins = 0;
     }
     if (l.host!.isNotEmpty) onHostIdentified?.call(l.host!, l.os);
-    onStatusChanged(ConnectionStatus.connected, l.name, '已连接');
-    _heartbeat?.cancel();
-    _heartbeat = Timer.periodic(const Duration(seconds: 2), (_) => _ping(l));
-    _ping(l);
+    onStatusChanged(
+      ConnectionStatus.connected,
+      l.route,
+      l.legacy ? '旧版连接 · 未加密' : '已加密连接',
+    );
+    if (l.config != null) onConfigSync(l.config!);
   }
 
   void _ping(_Link l) {
-    if (l != _active) return;
+    if (!_current(l)) return;
     final now = _clock.elapsedMilliseconds;
     if (l.pending != null) {
-      if (now - l.pending! >= 4000) _lost(l);
+      if (now - l.pending! >= (l.name == 'BLE' ? 4000 : 900)) {
+        _lost(l, '心跳超时，正在重连', true);
+      }
       return;
     }
     l.pending = now;
@@ -465,11 +786,25 @@ class LazyDeckClient {
   void _lost(_Link l, [String? reason, bool fastRetry = false]) {
     if (!_current(l)) return;
     if (l == _active) {
-      _heartbeat?.cancel();
+      _held.clear();
       _resumeProbe?.cancel();
       _active = null;
     }
     _discard(l);
+    if (!isConnected) {
+      final candidates =
+          _links.values
+              .where(
+                (p) =>
+                    p.ready &&
+                    p.lastPong != null &&
+                    _clock.elapsedMilliseconds - p.lastPong! <
+                        (p.name == 'BLE' ? 2500 : 900),
+              )
+              .toList()
+            ..sort((a, b) => a.rank.compareTo(b.rank));
+      if (candidates.isNotEmpty) _promote(candidates.first);
+    }
     if (!isConnected) {
       onStatusChanged(
         ConnectionStatus.listening,
@@ -477,24 +812,36 @@ class LazyDeckClient {
         reason ?? '连接已断开，正在重连',
       );
     }
-    if (l.name == 'LAN' || (l.name == 'USB' && Platform.isAndroid)) {
-      final delayMs = fastRetry ? 80 : (reason == null ? 300 : 3000);
+    if (l.name == 'LAN' ||
+        l.name == 'WAN' ||
+        (l.name == 'USB' && Platform.isAndroid)) {
+      final delayMs = fastRetry
+          ? 80
+          : (reason == null || l.endpoint != null && _discovered.isNotEmpty
+                ? 300
+                : 3000);
       _later(l.name, delayMs);
     }
     _discover();
   }
 
-  Future<void> _write(_Link l, Uint8List bytes) async {
-    try {
-      if (l.socket != null) {
-        l.socket!.add(bytes);
-      } else if (await _method(l.name).invokeMethod<bool>('send', bytes) ==
-          false) {
+  Future<void> _write(_Link l, Uint8List plain) {
+    final cipher = l.outbound;
+    return l.sending = l.sending.then((_) async {
+      if (!_current(l)) return;
+      try {
+        final bytes = cipher == null ? plain : await cipher.seal(plain);
+        if (!_current(l)) return;
+        if (l.socket != null) {
+          l.socket!.add(bytes);
+        } else if (await _method(l.name).invokeMethod<bool>('send', bytes) ==
+            false) {
+          _lost(l);
+        }
+      } catch (_) {
         _lost(l);
       }
-    } catch (_) {
-      _lost(l);
-    }
+    });
   }
 
   void _sendRaw(Uint8List bytes) {
@@ -514,11 +861,15 @@ class LazyDeckClient {
 
   void sendMouseButton(int button, int action) {
     if (!_authenticated) return;
+    if (action == MouseButtonAction.down) _held.add(button);
+    if (action == MouseButtonAction.up) _held.remove(button);
     _sendRaw(encodeMouseButton(button, action));
   }
 
   void triggerAction(String actionId) {
     if (!_authenticated) return;
+    if (actionId == '__voice_hold_down') _held.add(-1);
+    if (actionId == '__voice_hold_up') _held.remove(-1);
     _reqSeq += 1;
     _sendRaw(
       encodeJsonFrame(MsgType.actionTrigger, {
@@ -538,12 +889,31 @@ class _Link {
   final String name;
   final Socket? socket;
   final decoder = FrameStreamDecoder();
+  Timer? timer;
+  (String, int)? endpoint;
+  bool legacy = false;
+  bool ready = false;
+  late String route = name;
+  int wins = 0;
+  int? previous;
+  double jitter = 0;
+  double? score;
+  double get rank => name == 'USB'
+      ? -1
+      : name == 'BLE'
+      ? 10001
+      : (score ?? 10000) + jitter;
+  int? lastPong;
+  Records? inbound, outbound;
+  Future<void> receiving = Future.value(), sending = Future.value();
+  ConfigSyncModel? config;
   Timer? timeout;
   String? host;
   String os = '';
   int? pending;
   _Link(this.name, this.socket);
   void close() {
+    timer?.cancel();
     timeout?.cancel();
     socket?.destroy();
   }

@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-internal static class Tray
+internal static partial class Tray
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Entry = "LazyDeckTray";
@@ -52,6 +52,8 @@ internal static class Tray
         {
             try
             {
+                line = Regex.Replace(line, @"\x1B\[[0-9;]*m", "");
+                UpdateSessions(line);
                 File.AppendAllText(
                     LogFile,
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + line + Environment.NewLine,
@@ -65,6 +67,7 @@ internal static class Tray
     {
         if (Running) return;
         Stop();
+        sessionCount = 0;
         Directory.CreateDirectory(Folder);
         if (!File.Exists(DaemonPath))
             throw new FileNotFoundException("未找到 lazydeck-daemon.exe，请确保与 LazyDeck.exe 在同一目录。", DaemonPath);
@@ -82,6 +85,7 @@ internal static class Tray
         }
 
         var info = new ProcessStartInfo(DaemonPath);
+        ApplyAddress(info);
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
         info.WorkingDirectory = Folder;
@@ -91,6 +95,7 @@ internal static class Tray
         info.StandardErrorEncoding = Encoding.UTF8;
         info.EnvironmentVariables["RUST_LOG"] = "info";
         info.Arguments = "--no-qr --config \"" + ConfigFile + "\"";
+        if (File.Exists(AndroidMarker)) info.Arguments += " --android-usb";
         if (File.Exists(Marker)) info.Arguments += " --ble";
 
         var proc = new Process();
@@ -139,6 +144,7 @@ internal static class Tray
     static string RunDaemonHelper(string flag, out int exitCode)
     {
         var info = new ProcessStartInfo(DaemonPath);
+        ApplyAddress(info);
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
         info.RedirectStandardOutput = true;
@@ -268,7 +274,7 @@ internal static class Tray
                 {
                     dpiScale = Math.Max(1.0f, g.DpiX / 96.0f);
                 }
-                int S(int px) => (int)Math.Ceiling(px * dpiScale);
+                Func<int, int> S = delegate(int px) { return (int)Math.Ceiling(px * dpiScale); };
 
                 int qrBoxSize = Math.Max(initialImage.Width, S(240));
                 int pad = S(20);
@@ -445,8 +451,10 @@ internal static class Tray
             {
                 var status = menu.Items.Add("LazyDeck");
                 status.Enabled = false;
+                var center = menu.Items.Add("打开控制中心…", null, delegate { Attempt(ShowCenter); });
+                center.Font = new Font(center.Font, FontStyle.Bold);
                 var pairing = menu.Items.Add("显示配对二维码…", null, delegate { Attempt(ShowPairing); });
-                pairing.Font = new Font(pairing.Font, FontStyle.Bold);
+
                 var bluetooth = new ToolStripMenuItem("启用蓝牙 (BLE)");
                 bluetooth.Click += delegate { Attempt(ToggleBluetooth); };
                 menu.Items.Add(bluetooth);
@@ -485,15 +493,17 @@ internal static class Tray
                     Attempt(delegate { login.Checked = Enabled(); login.Enabled = true; });
                 };
 
-                icon.Text = "LazyDeck（双击查看配对二维码）";
+                icon.Text = "LazyDeck（双击打开控制中心）";
                 icon.Icon = appIcon;
                 icon.ContextMenuStrip = menu;
-                icon.DoubleClick += delegate { Attempt(ShowPairing); };
+                icon.DoubleClick += delegate { Attempt(ShowCenter); };
                 icon.Visible = true;
 
                 try
                 {
                     Attempt(Start);
+                    if (Array.IndexOf(Environment.GetCommandLineArgs(), "--control-center") >= 0)
+                        Attempt(ShowCenter);
                     Application.Run();
                 }
                 finally

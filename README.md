@@ -9,7 +9,7 @@
     <strong>简体中文</strong> · <a href="README_EN.md">English</a>
   </p>
   <p>
-    <code>v0.3.0</code> ·
+    <code>v0.4.0</code> ·
     <code>iOS (Flutter + Swift Native)</code> ·
     <code>macOS &amp; Windows (Rust Daemon + Native Tray)</code> ·
     <code>USB / AWDL / LAN / BLE</code> ·
@@ -62,10 +62,12 @@
 
 ### 4. Apple 原生近场多通道直连与 macOS 可视化控制中心
 
-- **无感优先级切换（`USB → AWDL 近场无线 → LAN → BLE 备用`）**：新通道通过 HMAC 挑战应答鉴权后平滑接管，不会在握手失败时打断当前连接；手机端切换任意连接模式即点即生效，iPhone 锁屏唤醒后 0.65 秒内快速探活并秒连恢复。
-- **智能过滤代理 TUN / 虚拟网卡**：自动排除 Clash/VPN 的 `utun*`、`198.18.0.0/15` 与 Link-Local 虚拟接口，精准锁定真实物理局域网 IP 写入二维码并用于 mDNS 广播。
-- **AWDL 类 AirDrop 近场直连**：基于 Apple `Network.framework`（`includePeerToPeer = true`）发现并优先连接 Mac 的 `LazyDeck-AWDL` 桥接服务，绕开路由器 AP 隔离，无需走 AirDrop 文件分享弹窗。
-- **USB 零延迟直连**：基于 macOS 系统级 `usbmuxd` 自动监听插拔并直通 iPhone 本地端口，延迟 `< 1 ms`。
+- **允许分批升级，保留原有配对 Token**。新版电脑兼容 v1 手机。新版手机可通过已保存的主地址、USB 或蓝牙使用旧版电脑，界面标注未加密。双方升级后使用 AES-256-GCM，手机记住成功使用过 v2 的配对，拒绝回退 v1。电脑与手机均支持启动环境变量 `LAZYDECK_LAN_IP`，电脑仅选取已分配的私有地址，手机仅在 v2 认证后保存新的候选地址。
+- **自动选择链路**。USB 优先，其他 IP 链路按往返时间和抖动选择，蓝牙可选。连续三次达到切换条件且距上次切换至少 2.5 秒才切换无线链路。拖拽或按住语音键期间暂停主动切换。已认证备用连接会维持心跳，增加一定耗电。
+- **本地发现**。Android 通过 NSD 发现服务，认证成功后更新保存的地址。iOS 使用 Bonjour 和 Apple 点对点网络，实际路径由系统选择。Mac 默认随 mDNS 启动桥接，可用守护进程参数 `--awdl` 或 `--no-awdl` 单独控制。
+- **跨网络**。在电脑 IP 栏用英文逗号分隔主地址与备用地址，两个地址共用 LAN 端口。扫码时会尝试附带电脑网卡上首个不同的 `100.64.0.0/10` 地址。这一地址范围也可能用于运营商网络，需确认实际可达。使用 Tailscale 或 Concord 时，若虚拟地址未出现在系统网卡列表中，手动填入可达的组网 IP。底层是否中转由组网软件决定。LazyDeck 未内置公网打洞服务。
+- **Windows 近场连接（实验性）**。在 Windows PowerShell 运行 `desktop/scripts/wifi-direct.ps1`，按提示从手机 Wi-Fi 设置加入临时网络。保留窗口，必要时将新接口地址填入备用 IP。按 Ctrl+C 结束。依赖无线网卡和驱动支持 Wi-Fi Direct 兼容模式，不提供手机端自动协商。
+- **USB**。iPhone 使用 usbmux 服务。Android 可用守护进程参数 `--android-usb` 自动维护反向映射，要求 PATH 中有 adb、仅插入一台已授权调试的 Android 设备，且映射端口未被占用。原有一次性脚本仍可使用。
 - **macOS 原生控制中心与菜单栏应用（`LazyDeck.app`）**：内置 SwiftUI 三分区可视化控制中心（连接与配对 / 触控与服务设置 / 快捷键与实时日志），支持内嵌可扫二维码、一键复制局域网地址、可视化滑块调节指针灵敏度/自然滚动/端口/mDNS/USB/BLE 开关、辅助功能授权检测与自动重启生效、开机自启（`SMAppService`），且优先使用 Apple Development 证书签名避免升级掉权限。
 
 ---
@@ -81,7 +83,7 @@
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
 | **macOS（电脑端）** | `LazyDeck-macOS-arm64.dmg` | 拖入「应用程序」打开 `LazyDeck.app`；在菜单栏点击图标授予**辅助功能**权限，打开「显示配对二维码…」供手机扫码 |
-| **Windows 10/11（电脑端）** | `LazyDeck-Windows-x64.zip` | 解压到固定目录后双击 `LazyDeck.exe`（首次启动放行防火墙），双击托盘图标扫码配对；内置 Windows 快捷键、音频输入设备切换与日志排查 |
+| **Windows 10/11（电脑端）** | `LazyDeck-Windows-x64.zip` | 解压到固定目录后双击 `LazyDeck.exe`（首次启动放行防火墙），双击托盘图标打开控制中心，支持配对、触控与服务设置、快捷键预览及实时日志 |
 | **iOS（手机端）** | `LazyDeck-iOS.ipa` | 使用 AltStore / SideStore / Sideloadly 签名安装，或按下方用 Xcode 直接装入真机 |
 | **Android（手机端）** | `LazyDeck-Android.apk` | 直接安装；如需 USB 直连模式，插线后运行 `desktop/scripts/android-usb.sh` |
 
@@ -147,6 +149,7 @@ LazyDeck/
 │   ├── scripts/
 │   │   ├── ControlCenterView.swift  # macOS 原生 SwiftUI 控制中心界面
 │   │   ├── Tray.swift               # macOS 菜单栏常驻应用、守护进程管理与配置安全写回
+│   │   ├── ControlCenter.cs         # Windows 配对、服务与触控设置、快捷键和日志
 │   │   ├── Tray.cs                  # Windows 原生系统托盘应用与配对二维码窗口
 │   │   ├── release-macos.sh         # 一键打包并签名 LazyDeck.app
 │   │   ├── release-windows.ps1      # 一键打包 Windows 托盘与守护进程 ZIP
@@ -171,8 +174,8 @@ LazyDeck/
 ## 未来计划（Roadmap）
 
 仓库底层已预留跨平台协议与抽象，后续计划在主力 macOS + iOS 稳定演进之余按需扩展：
-- **Windows 10/11 电脑端进阶**：代码签名、MSI/Winget 自动化安装器与图形化控制中心面板（原生托盘、快捷键适配、音频输入枚举切换与 ZIP 成品打包已在 v0.3.0 就绪）；
-- **Android 手机端完善**：补齐原生离线/流式语音识别、免手动脚本的 USB 自动隧道与正式签名分发。
+- **Windows 10/11 电脑端进阶**：代码签名、MSI/Winget 自动化安装器（原生托盘、快捷键适配、音频输入枚举切换与 ZIP 成品打包已在 v0.3.0 就绪）；
+- **Android 手机端完善**：补齐原生离线/流式语音识别、托盘启用 Android USB 隧道与正式签名分发。
 
 ---
 

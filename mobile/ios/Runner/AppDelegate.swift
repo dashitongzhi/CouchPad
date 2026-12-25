@@ -79,7 +79,8 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
     self.eventSink = events
     queue.async { [weak self] in
       guard let self, let conn = self.connection, case .ready = conn.state else { return }
-      self.emit(["type": "connected"])
+      let awdl = conn.currentPath?.availableInterfaces.contains { $0.name.hasPrefix("awdl") } == true
+        self.emit(["type": "connected", "route": awdl ? "AWDL" : "Bonjour"])
     }
     return nil
   }
@@ -93,6 +94,7 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
     queue.async { [weak self] in
       guard let self = self else { return }
       if let preferredHost {
+        if self.targetHostName != preferredHost { self.cursor = 0 }
         self.targetHostName = preferredHost
       }
       self.active = true
@@ -128,14 +130,14 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
     let isAwdlBridge = lower.contains("lazydeck-awdl-")
     // Lower tuple sorts first:
     // 0: AWDL P2P bridge matching paired Mac name
-    // 1: Any AWDL P2P bridge (works even under AP isolation)
-    // 2: mDNS matching paired Mac name
+    // 1: Bonjour matching the selected computer
+    // 2: Other AWDL bridges
     // 3: Other _lazydeck._tcp endpoints
     let rank: Int
     switch (isAwdlBridge, matchesHost) {
     case (true, true): rank = 0
-    case (true, false): rank = 1
-    case (false, true): rank = 2
+    case (true, false): rank = 2
+    case (false, true): rank = 1
     case (false, false): rank = 3
     }
     return (rank, desc)
@@ -175,7 +177,8 @@ final class AwdlChannelHandler: NSObject, FlutterStreamHandler {
       guard let self, let conn, self.connection === conn else { return }
       switch state {
       case .ready:
-        self.emit(["type": "connected"])
+        let awdl = conn.currentPath?.availableInterfaces.contains { $0.name.hasPrefix("awdl") } == true
+        self.emit(["type": "connected", "route": awdl ? "AWDL" : "Bonjour"])
         self.receiveLoop(conn)
       case .failed, .cancelled:
         self.failed(conn)

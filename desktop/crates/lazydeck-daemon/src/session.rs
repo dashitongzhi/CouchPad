@@ -18,11 +18,22 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(6);
 const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 static ACTIVE_SESSIONS: AtomicUsize = AtomicUsize::new(0);
 
-struct SessionCounterGuard;
+static LEGACY_SESSIONS: AtomicUsize = AtomicUsize::new(0);
+
+struct SessionCounterGuard {
+    legacy: bool,
+}
 impl Drop for SessionCounterGuard {
     fn drop(&mut self) {
+        if self.legacy {
+            LEGACY_SESSIONS.fetch_sub(1, Ordering::Relaxed);
+        }
         let remaining = ACTIVE_SESSIONS.fetch_sub(1, Ordering::Relaxed) - 1;
-        info!(active_sessions = remaining, "authenticated session closed");
+        info!(
+            active_sessions = remaining,
+            legacy_sessions = LEGACY_SESSIONS.load(Ordering::Relaxed),
+            "authenticated session closed"
+        );
     }
 }
 
@@ -45,7 +56,7 @@ impl Drop for HeldButtons<'_> {
     }
 }
 
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
 async fn write_frame_timed<W: tokio::io::AsyncWrite + Unpin>(
     writer: &mut W,
@@ -90,8 +101,8 @@ async fn run_session(
         &Frame::AuthChallenge(AuthChallengePayload {
             nonce: nonce.clone(),
             proto: PROTOCOL_VERSION,
-            host: host_name.to_string(),
-            os: os_name,
+            host: host_name.to_owned(),
+            os: os_name.clone(),
         }),
     )
     .await?;
@@ -102,6 +113,8 @@ async fn run_session(
         let _ = write_frame_timed(
             &mut conn.stream,
             &Frame::AuthResult(AuthResultPayload {
+                host: String::new(),
+                os: String::new(),
                 ok: false,
                 error: Some("expected auth_response".into()),
             }),
@@ -111,11 +124,25 @@ async fn run_session(
     };
 
     let current_token = config_rx.borrow().config.auth.token.clone();
-    if !verify_hmac_hex(&current_token, &nonce, &resp.hmac) {
+    // v1 clients predate client_nonce. A failed v2 exchange never retries as v1.
+    let context = match resp.client_nonce.as_deref() {
+        Some(random) => {
+            anyhow::ensure!(random.len() == 64 && random.bytes().all(|b| b.is_ascii_hexdigit()));
+            Some(format!("{nonce}:{random}"))
+        }
+        None => None,
+    };
+    let challenge = context
+        .as_ref()
+        .map(|c| format!("LD2:auth:{c}"))
+        .unwrap_or(nonce);
+    if !verify_hmac_hex(&current_token, &challenge, &resp.hmac) {
         warn!(peer = %conn.peer_label, client = %resp.client, "auth rejected: invalid token");
         let _ = write_frame_timed(
             &mut conn.stream,
             &Frame::AuthResult(AuthResultPayload {
+                host: String::new(),
+                os: String::new(),
                 ok: false,
                 error: Some("invalid_token".into()),
             }),
@@ -125,23 +152,34 @@ async fn run_session(
     }
 
     let active = ACTIVE_SESSIONS.fetch_add(1, Ordering::Relaxed) + 1;
-    let _session_guard = SessionCounterGuard;
+    let legacy = context.is_none();
+    if legacy {
+        LEGACY_SESSIONS.fetch_add(1, Ordering::Relaxed);
+    }
+    let _session_guard = SessionCounterGuard { legacy };
     info!(
         channel = conn.channel.as_str(),
         peer = %conn.peer_label,
         client = %resp.client,
         active_sessions = active,
+        legacy_sessions = LEGACY_SESSIONS.load(Ordering::Relaxed),
+        encrypted = context.is_some(),
         "client authenticated"
     );
 
-    write_frame_timed(
-        &mut conn.stream,
-        &Frame::AuthResult(AuthResultPayload {
-            ok: true,
-            error: None,
-        }),
-    )
-    .await?;
+    let mut outbound = crate::records::Channel::new(&current_token, "server", context.as_deref());
+    let mut inbound = crate::records::Channel::new(&current_token, "client", context.as_deref());
+    outbound
+        .send(
+            &mut conn.stream,
+            &Frame::AuthResult(AuthResultPayload {
+                host: host_name.to_string(),
+                os: os_name,
+                ok: true,
+                error: None,
+            }),
+        )
+        .await?;
 
     // Send initial config snapshot (with current audio input devices)
     let initial_snap = config_rx.borrow_and_update().clone();
@@ -156,7 +194,9 @@ async fn run_session(
             .map(|d| d.to_protocol())
             .collect(),
     );
-    write_frame_timed(&mut conn.stream, &Frame::ConfigSync(initial_sync)).await?;
+    outbound
+        .send(&mut conn.stream, &Frame::ConfigSync(initial_sync))
+        .await?;
 
     let mut held = HeldButtons {
         input: input.as_ref().as_ref(),
@@ -165,7 +205,7 @@ async fn run_session(
     };
     let (mut reader, mut writer) = tokio::io::split(&mut conn.stream);
     // Preserve partial frames while hot reloads interleave with fragmented input.
-    let mut next_frame = Box::pin(read_frame(&mut reader));
+    let mut next_frame = Box::pin(inbound.receive(&mut reader));
     let idle_sleep = tokio::time::sleep(SESSION_IDLE_TIMEOUT);
     tokio::pin!(idle_sleep);
     loop {
@@ -175,7 +215,7 @@ async fn run_session(
             }
             read_res = &mut next_frame => {
                 drop(next_frame);
-                next_frame = Box::pin(read_frame(&mut reader));
+                next_frame = Box::pin(inbound.receive(&mut reader));
                 let Some(frame) = read_res? else {
                     return Ok(());
                 };
@@ -202,7 +242,7 @@ async fn run_session(
                         }
                     }
                     Frame::Ping(ts) => {
-                        write_frame_timed(&mut writer, &Frame::Pong(ts)).await?;
+                        outbound.send(&mut writer, &Frame::Pong(ts)).await?;
                     }
                     Frame::Pong(_) => {}
                     Frame::ActionTrigger(req) => {
@@ -329,7 +369,7 @@ async fn run_session(
                                                     .map(|d| d.to_protocol())
                                                     .collect(),
                                             );
-                                            let _ = write_frame(&mut writer, &Frame::ConfigSync(sync)).await;
+                                            outbound.send(&mut writer, &Frame::ConfigSync(sync)).await?;
                                         }
                                         ActionResultPayload {
                                             req_id: req.req_id,
@@ -346,7 +386,7 @@ async fn run_session(
                                                 .map(|d| d.to_protocol())
                                                 .collect(),
                                         );
-                                        let _ = write_frame(&mut writer, &Frame::ConfigSync(sync)).await;
+                                        outbound.send(&mut writer, &Frame::ConfigSync(sync)).await?;
                                         ActionResultPayload {
                                             req_id: req.req_id,
                                             ok: false,
@@ -406,7 +446,7 @@ async fn run_session(
                                 }
                             }
                         };
-                        write_frame_timed(&mut writer, &Frame::ActionResult(result)).await?;
+                        outbound.send(&mut writer, &Frame::ActionResult(result)).await?;
                     }
                     Frame::KeyText(p) => {
                         if let Err(err) = input.send_text(&p.text) {
@@ -431,7 +471,7 @@ async fn run_session(
                             .map(|d| d.to_protocol())
                             .collect(),
                     );
-                    write_frame_timed(&mut writer, &Frame::ConfigSync(sync)).await?;
+                    outbound.send(&mut writer, &Frame::ConfigSync(sync)).await?;
                 }
             }
         }

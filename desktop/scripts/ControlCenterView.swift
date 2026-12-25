@@ -44,6 +44,7 @@ final class LazyDeckStore: ObservableObject {
     @Published var isRunning: Bool = false
     @Published var lastExitCode: Int32? = nil
     @Published var activeSessions: Int = 0
+    @Published var legacySessions: Int = 0
     @Published var lastClientLabel: String = ""
     @Published var accessibilityGranted: Bool = false
     @Published var loginEnabled: Bool = false
@@ -102,6 +103,12 @@ struct ControlCenterView: View {
         }
         .frame(minWidth: 740, minHeight: 520)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var buildLabel: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "开发版"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–"
+        return "\(version) (\(build)) · 支持 v2"
     }
 
     private var sidebar: some View {
@@ -196,6 +203,18 @@ struct ControlCenterView: View {
     @ViewBuilder
     private var detailPane: some View {
         VStack(spacing: 0) {
+            if store.isRunning && store.legacySessions > 0 {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                    Text("当前有旧版连接未加密，建议更新手机端。")
+                    Spacer()
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 9)
+                .background(Color.orange.opacity(0.13))
+                Divider()
+            }
             if let banner = store.statusBanner {
                 HStack(spacing: 8) {
                     Image(systemName: store.statusBannerIsError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
@@ -243,7 +262,11 @@ struct ControlCenterView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
-                            infoRow("服务状态", store.isRunning ? (store.activeSessions > 0 ? "已连接 · \(store.lastClientLabel)" : "运行中（等待 iPhone 连接）") : "已停止")
+                            infoRow("服务状态", store.isRunning ? (store.activeSessions > 0 ? "已连接 · \(store.lastClientLabel)" : "运行中（等待手机连接）") : "已停止")
+                            infoRow("本机版本", buildLabel)
+                            if store.activeSessions > 0 {
+                                infoRow("连接协议", store.legacySessions == 0 ? "v2 · 已加密" : (store.legacySessions == store.activeSessions ? "v1 · 旧版未加密" : "v1 与 v2 · 部分未加密"))
+                            }
                             infoRow("局域网地址", "\(store.detectedHost):\(store.detectedPort)")
                             infoRow("USB 直连端口", "127.0.0.1:\(store.detectedUsbPort)")
                             infoRow("主机名称", store.detectedName.isEmpty ? Host.current().localizedName ?? "Mac" : store.detectedName)

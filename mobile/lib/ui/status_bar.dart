@@ -35,9 +35,7 @@ class LazyDeckStatusBar extends StatelessWidget {
       ),
       ConnectionStatus.listening => (
         LazyDeckColors.appleAmber,
-        controller.statusDetail.contains('配对失败')
-            ? '请重新配对'
-            : (controller.statusDetail.contains('唤醒') ? '唤醒重连中' : '等待连接'),
+        controller.statusDetail.contains('唤醒') ? '唤醒重连中' : '等待连接',
       ),
       ConnectionStatus.connecting ||
       ConnectionStatus.authenticating => (LazyDeckColors.appleBlue, '连接中'),
